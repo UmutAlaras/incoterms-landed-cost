@@ -20,7 +20,7 @@ Bu doküman, **Incoterms® 2020 & Landed Cost Motoru + İngilizce Proforma Invoi
 - [x] İstemci taraflı teklif geçmişi, kopyalama, silme ve ihracatçı profili kalıcılığı (`localStorageQuoteRepository` — `src/lib/storage.ts`)
 - [x] Gerçekçi demo senaryosu (`Ambarlı → Hamburg Makine & Tekstil İhracatı`, `src/lib/demo-scenarios.ts`)
 - [x] Hesaplama motoru birim testleri (`src/__tests__/trade-calculator.test.ts` — Vitest)
-- [ ] Uçtan uca canlı doğrulama: PDF çıktısının gerçek çok sayfalı SKU listesi, uzun açıklama, logo ve Türkçe karakterlerle görsel kontrolü (`npm run build` + tarayıcı smoke testi)
+- [x] Uçtan uca canlı doğrulama: PDF çıktısının gerçek çok sayfalı SKU listesi, uzun açıklama, logo ve Türkçe karakterlerle görsel kontrolü (`npm run build` + tarayıcı smoke testi)
 
 ### Teknik Gereksinimler
 - Next.js (App Router) + React 19 + TypeScript (`strict: true`) + Tailwind CSS v4.
