@@ -16,6 +16,8 @@ export interface NumericInputProps {
   ariaLabel?: string;
   ariaDescribedBy?: string;
   autoComplete?: string;
+  /** Keep the previous valid value while empty/clearing (useful for positive-only FX rates). */
+  preserveOnEmptyBlur?: boolean;
 }
 
 /**
@@ -35,6 +37,7 @@ export function NumericInput({
   ariaLabel,
   ariaDescribedBy,
   autoComplete = 'off',
+  preserveOnEmptyBlur = false,
 }: NumericInputProps) {
   const [isFocused, setIsFocused] = useState(false);
   const [draft, setDraft] = useState('');
@@ -81,12 +84,17 @@ export function NumericInput({
     setDraft(raw);
 
     if (normalized === '' || normalized === '-' || normalized === '.') {
-      onValueChange(0);
+      if (!preserveOnEmptyBlur) {
+        onValueChange(0);
+      }
       return;
     }
 
     const parsed = Number.parseFloat(normalized);
     if (Number.isFinite(parsed)) {
+      if (preserveOnEmptyBlur && min !== undefined && parsed < min) {
+        return;
+      }
       onValueChange(clampValue(parsed));
     }
   }
@@ -95,12 +103,18 @@ export function NumericInput({
     setIsFocused(false);
     const normalized = draft.trim().replace(/,/g, '.');
     if (normalized === '' || normalized === '-' || normalized === '.') {
-      onValueChange(clampValue(0));
+      if (!preserveOnEmptyBlur) {
+        onValueChange(clampValue(0));
+      }
       setDraft('');
       return;
     }
     const parsed = Number.parseFloat(normalized);
     if (Number.isFinite(parsed)) {
+      if (preserveOnEmptyBlur && parsed <= 0) {
+        setDraft('');
+        return;
+      }
       onValueChange(clampValue(parsed));
     }
     setDraft('');

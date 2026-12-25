@@ -36,7 +36,7 @@ import {
   loadSavedQuotes,
   SAVED_QUOTES_STORAGE_KEY,
   saveExporterProfile,
-  saveQuoteToStorage,
+  saveQuoteWithStatus,
 } from '@/lib/storage';
 import { generateProformaPdf } from '@/lib/pdf-generator';
 import { Header } from '@/components/Header';
@@ -229,11 +229,18 @@ export default function HomePage() {
   const handleSaveQuote = useCallback(() => {
     const nowIso = new Date().toISOString();
     const updatedQuote: Quote = { ...activeQuote, updatedAt: nowIso };
-    saveQuoteToStorage(updatedQuote);
+    const { saved } = saveQuoteWithStatus(updatedQuote);
     setApplyDefaultExporter(false);
     setQuote(updatedQuote);
     notifyStorageChanged();
-    showToast(`"${updatedQuote.name || 'Teklif'}" kaydedildi.`);
+    if (saved) {
+      showToast(`"${updatedQuote.name || 'Teklif'}" kaydedildi.`);
+    } else {
+      showToast(
+        'Tarayıcı depolama alanı dolu olduğu için teklif kaydedilemedi. Daha küçük bir logo deneyin veya eski teklifleri silin.',
+        'warning',
+      );
+    }
   }, [activeQuote, showToast]);
 
   const handleLoadSavedQuote = useCallback(
@@ -339,13 +346,22 @@ export default function HomePage() {
 
   const handleExporterChange = useCallback(
     (patch: Partial<ExporterProfile>) => {
+      const baseExporter =
+        applyDefaultExporter &&
+        savedDefaultExporter &&
+        savedDefaultExporter.companyName.trim().length > 0
+          ? savedDefaultExporter
+          : null;
       setApplyDefaultExporter(false);
       setQuote((prev) => ({
         ...prev,
-        exporter: { ...activeQuote.exporter, ...patch },
+        exporter: {
+          ...(baseExporter ? { ...prev.exporter, ...baseExporter } : prev.exporter),
+          ...patch,
+        },
       }));
     },
-    [activeQuote.exporter],
+    [applyDefaultExporter, savedDefaultExporter],
   );
 
   const handleConsigneeChange = useCallback(
@@ -366,9 +382,16 @@ export default function HomePage() {
   }, []);
 
   const handleSaveDefaultExporter = useCallback(() => {
-    saveExporterProfile(activeQuote.exporter);
+    const saved = saveExporterProfile(activeQuote.exporter);
     notifyStorageChanged();
-    showToast('Varsayılan firma ve banka bilgileri kaydedildi.');
+    if (saved) {
+      showToast('Varsayılan firma ve banka bilgileri kaydedildi.');
+    } else {
+      showToast(
+        'Tarayıcı depolama alanı dolu olduğu için firma bilgileri kaydedilemedi. Logo boyutunu küçültmeyi deneyin.',
+        'warning',
+      );
+    }
   }, [activeQuote.exporter, showToast]);
 
   const handleDownloadPdf = useCallback(

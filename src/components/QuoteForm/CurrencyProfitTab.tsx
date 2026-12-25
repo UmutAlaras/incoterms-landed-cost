@@ -45,7 +45,7 @@ export function CurrencyProfitTab({
       ? profitRatePct
       : profitRatePct < 100
         ? (profitRatePct / (100 - profitRatePct)) * 100
-        : 999;
+        : (99.9 / (100 - 99.9)) * 100;
 
   return (
     <div className="space-y-4">
@@ -188,6 +188,7 @@ export function CurrencyProfitTab({
                           value={currency.ratesToUsd[code]}
                           onValueChange={(rate) => onRateChange(code, rate)}
                           min={0.0001}
+                          preserveOnEmptyBlur
                           placeholder="0.0000"
                           className="w-28 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-right text-sm font-semibold text-slate-900 shadow-xs hover:border-slate-300 focus:border-blue-600 focus:outline-none"
                         />

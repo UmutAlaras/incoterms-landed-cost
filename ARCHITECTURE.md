@@ -19,11 +19,18 @@ incoterms-landed-cost/
 │   ├── components/                # UI bileşen katmanı
 │   │   ├── Header.tsx             # Üst araç çubuğu ve aksiyonlar
 │   │   ├── SavedQuotesDrawer.tsx  # Kayıtlı teklif geçmişi çekmecesi
-│   │   └── QuoteForm/             # Teklif giriş sekmeleri ve sayısal girdi bileşenleri
-│   │       ├── ProductsTab.tsx
-│   │       ├── LogisticsTab.tsx
-│   │       ├── MoneyAmountInput.tsx
-│   │       └── NumericInput.tsx
+│   │   ├── QuoteForm/             # Teklif giriş sekmeleri ve sayısal girdi bileşenleri
+│   │   │   ├── QuoteFormPanel.tsx
+│   │   │   ├── ProductsTab.tsx
+│   │   │   ├── LogisticsTab.tsx
+│   │   │   ├── CurrencyProfitTab.tsx
+│   │   │   ├── PartiesTab.tsx
+│   │   │   ├── MoneyAmountInput.tsx
+│   │   │   └── NumericInput.tsx
+│   │   └── Results/               # Karşılaştırma matrisi, KPI ve grafik bileşenleri
+│   │       ├── KpiSummaryBar.tsx
+│   │       ├── IncotermsMatrix.tsx
+│   │       └── CostWaterfallChart.tsx
 │   ├── lib/                       # Çekirdek iş mantığı (UI'dan bağımsız)
 │   │   ├── trade-calculator.ts    # Incoterms® 2020 hesaplama motoru
 │   │   ├── pdf-generator.ts       # İngilizce Proforma Invoice PDF motoru
@@ -33,7 +40,8 @@ incoterms-landed-cost/
 │   ├── types/
 │   │   └── trade.ts               # Tüm domain tipleri ve sözleşmeler
 │   └── __tests__/
-│       └── trade-calculator.test.ts  # Vitest birim testleri
+│       ├── trade-calculator.test.ts  # Vitest hesaplama motoru birim testleri
+│       └── pdf-generator.test.ts     # Vitest PDF çıktı & mutabakat testleri
 ├── ARCHITECTURE.md
 ├── ROADMAP.md
 ├── README.md

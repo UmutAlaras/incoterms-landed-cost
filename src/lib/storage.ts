@@ -9,7 +9,7 @@ export interface QuoteRepository {
   duplicate(id: string): { quotes: Quote[]; duplicated: Quote | null };
   remove(id: string): Quote[];
   loadExporterProfile(): ExporterProfile | null;
-  saveExporterProfile(profile: ExporterProfile): void;
+  saveExporterProfile(profile: ExporterProfile): boolean;
 }
 
 function isBrowser(): boolean {
@@ -68,18 +68,59 @@ function buildCopyProformaNo(existing: string): string {
   return base.endsWith(suffix) ? base : `${base}${suffix}`;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isValidExporterProfile(value: unknown): value is ExporterProfile {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const requiredStringKeys: (keyof ExporterProfile)[] = [
+    'companyName',
+    'address',
+    'city',
+    'country',
+    'taxId',
+    'contactName',
+    'email',
+    'phone',
+    'bankName',
+    'iban',
+    'swiftBic',
+    'accountHolder',
+  ];
+  return requiredStringKeys.every((key) => typeof value[key] === 'string');
+}
+
+function isValidQuoteEntry(value: unknown): value is Quote {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    Array.isArray(value.products) &&
+    isRecord(value.logistics) &&
+    isRecord(value.currency) &&
+    isRecord(value.exporter) &&
+    isRecord(value.consignee) &&
+    isRecord(value.terms)
+  );
+}
+
 export function loadSavedQuotes(): Quote[] {
   const parsed = readJson<unknown>(SAVED_QUOTES_STORAGE_KEY);
   if (!Array.isArray(parsed)) {
     return [];
   }
-  return parsed.filter(
-    (entry): entry is Quote =>
-      Boolean(entry) && typeof entry === 'object' && 'id' in entry,
-  );
+  return parsed.filter(isValidQuoteEntry);
 }
 
-export function saveQuoteToStorage(quote: Quote): Quote[] {
+export function saveQuoteWithStatus(quote: Quote): {
+  quotes: Quote[];
+  saved: boolean;
+} {
   const current = loadSavedQuotes();
   const nowIso = new Date().toISOString();
   const updated: Quote = {
@@ -90,8 +131,12 @@ export function saveQuoteToStorage(quote: Quote): Quote[] {
 
   const remaining = current.filter((item) => item.id !== updated.id);
   const next = [updated, ...remaining];
-  writeJson(SAVED_QUOTES_STORAGE_KEY, next);
-  return next;
+  const saved = writeJson(SAVED_QUOTES_STORAGE_KEY, next);
+  return { quotes: saved ? next : current, saved };
+}
+
+export function saveQuoteToStorage(quote: Quote): Quote[] {
+  return saveQuoteWithStatus(quote).quotes;
 }
 
 export function duplicateQuoteInStorage(id: string): {
@@ -132,14 +177,14 @@ export function deleteQuoteFromStorage(id: string): Quote[] {
 
 export function loadExporterProfile(): ExporterProfile | null {
   const parsed = readJson<unknown>(EXPORTER_PROFILE_STORAGE_KEY);
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  if (!isValidExporterProfile(parsed)) {
     return null;
   }
-  return parsed as ExporterProfile;
+  return parsed;
 }
 
-export function saveExporterProfile(profile: ExporterProfile): void {
-  writeJson(EXPORTER_PROFILE_STORAGE_KEY, profile);
+export function saveExporterProfile(profile: ExporterProfile): boolean {
+  return writeJson(EXPORTER_PROFILE_STORAGE_KEY, profile);
 }
 
 export const localStorageQuoteRepository: QuoteRepository = {

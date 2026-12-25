@@ -208,7 +208,9 @@ function buildReconciledFinancials(
     result.lineItems.length > 0 && productBaseCost > 0;
 
   let exwSubtotal = hasLineItemsWithCost
-    ? roundCurrency(rawExwCost * k)
+    ? rawExwCost === totalCost
+      ? grandTotal
+      : roundCurrency(rawExwCost * k)
     : 0;
 
   // Build product rows reconciled exactly to exwSubtotal
@@ -313,17 +315,39 @@ function buildReconciledFinancials(
   const residual = roundCurrency(grandTotal - exwSubtotal - chargesSum);
 
   if (residual !== 0) {
-    if (rawCharges.length > 0) {
+    let positiveChargeIdx = -1;
+    for (let i = rawCharges.length - 1; i >= 0; i -= 1) {
+      if (rawCharges[i].amount > 0) {
+        positiveChargeIdx = i;
+        break;
+      }
+    }
+
+    if (positiveChargeIdx !== -1 && rawCharges[positiveChargeIdx].amount + residual >= 0) {
+      rawCharges[positiveChargeIdx].amount = roundCurrency(
+        rawCharges[positiveChargeIdx].amount + residual,
+      );
+    } else if (hasLineItemsWithCost && rows.length > 0 && exwSubtotal + residual >= 0) {
+      exwSubtotal = roundCurrency(exwSubtotal + residual);
       let adjustIdx = -1;
-      for (let i = rawCharges.length - 1; i >= 0; i -= 1) {
-        if (rawCharges[i].amount > 0) {
+      for (let i = rows.length - 1; i >= 0; i -= 1) {
+        if (rows[i].totalAmount > 0) {
           adjustIdx = i;
           break;
         }
       }
       if (adjustIdx === -1) {
-        adjustIdx = rawCharges.length - 1;
+        adjustIdx = rows.length - 1;
       }
+      rows[adjustIdx].totalAmount = roundCurrency(
+        rows[adjustIdx].totalAmount + residual,
+      );
+      rows[adjustIdx].unitPrice =
+        rows[adjustIdx].quantity > 0
+          ? rows[adjustIdx].totalAmount / rows[adjustIdx].quantity
+          : 0;
+    } else if (rawCharges.length > 0) {
+      const adjustIdx = rawCharges.length - 1;
       rawCharges[adjustIdx].amount = roundCurrency(
         rawCharges[adjustIdx].amount + residual,
       );
