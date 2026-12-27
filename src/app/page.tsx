@@ -20,12 +20,14 @@ import type {
   Currency,
   CurrencySettings,
   ExporterProfile,
+  FxRateType,
   Incoterm,
   LogisticsCosts,
   ProductLineItem,
   ProfitMode,
   Quote,
 } from '@/types/trade';
+import type { LiveFxRatesResponse } from '@/lib/fx-rates';
 import { calculateQuote } from '@/lib/trade-calculator';
 import { createDemoQuote, createEmptyQuote } from '@/lib/demo-scenarios';
 import {
@@ -36,6 +38,7 @@ import {
 import { generateProformaPdf } from '@/lib/pdf-generator';
 import { Header } from '@/components/Header';
 import { QuoteFormPanel } from '@/components/QuoteForm/QuoteFormPanel';
+import type { RatesFeedback } from '@/components/QuoteForm/CurrencyProfitTab';
 import { KpiSummaryBar } from '@/components/Results/KpiSummaryBar';
 import { IncotermsMatrix } from '@/components/Results/IncotermsMatrix';
 import { CostWaterfallChart } from '@/components/Results/CostWaterfallChart';
@@ -151,6 +154,10 @@ export default function HomePage() {
   const [isDirty, setIsDirty] = useState(false);
   const [selectedIncoterm, setSelectedIncoterm] = useState<Incoterm>('CIF');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isFetchingRates, setIsFetchingRates] = useState(false);
+  const [ratesFeedback, setRatesFeedback] = useState<RatesFeedback | null>(
+    null,
+  );
   const [pendingAction, setPendingAction] = useState<PendingActionState | null>(
     null,
   );
@@ -216,6 +223,7 @@ export default function HomePage() {
         : demo,
     );
     setIsDirty(false);
+    setRatesFeedback(null);
     showToast('Ambarlı → Hamburg demo senaryosu yüklendi.', 'info');
   }, [showToast]);
 
@@ -229,6 +237,7 @@ export default function HomePage() {
         : empty,
     );
     setIsDirty(false);
+    setRatesFeedback(null);
     showToast('Yeni boş teklif oluşturuldu.', 'info');
   }, [showToast]);
 
@@ -237,6 +246,7 @@ export default function HomePage() {
       setApplyDefaultExporter(false);
       setQuote(structuredClone(loaded));
       setIsDirty(false);
+      setRatesFeedback(null);
       setIsDrawerOpen(false);
       showToast(`"${loaded.name || 'Teklif'}" yüklendi.`, 'info');
     },
@@ -409,10 +419,12 @@ export default function HomePage() {
   const handleRateChange = useCallback((code: Currency, rate: number) => {
     if (code === 'USD') return;
     setIsDirty(true);
+    setRatesFeedback(null);
     setQuote((prev) => ({
       ...prev,
       currency: {
         ...prev.currency,
+        rateSource: 'manual',
         ratesToUsd: {
           ...prev.currency.ratesToUsd,
           [code]: rate,
@@ -420,6 +432,79 @@ export default function HomePage() {
       },
     }));
   }, []);
+
+  const handleFetchLiveRates = useCallback(
+    async (rateType: FxRateType) => {
+      setIsFetchingRates(true);
+      setRatesFeedback(null);
+      try {
+        const res = await fetch(`/api/rates?type=${rateType}`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = (await res.json()) as LiveFxRatesResponse;
+        localStorageQuoteRepository.saveLastLiveRates({
+          ratesToUsd: data.ratesToUsd,
+          source: data.source,
+          rateType: data.rateType,
+          effectiveDate: data.effectiveDate,
+          fetchedAt: data.fetchedAt,
+          ...(data.bulletinNo ? { bulletinNo: data.bulletinNo } : {}),
+        });
+        setQuote((prev) => ({
+          ...prev,
+          currency: {
+            ...prev.currency,
+            ratesToUsd: { ...data.ratesToUsd },
+            rateSource: data.source,
+            rateType: data.rateType,
+            ratesFetchedAt: data.fetchedAt,
+            ratesEffectiveDate: data.effectiveDate,
+          },
+        }));
+        setIsDirty(true);
+
+        if (data.warning) {
+          setRatesFeedback({ tone: 'warning', message: data.warning });
+          showToast(data.warning, 'warning');
+        } else {
+          const msg = `TCMB ${rateType === 'buying' ? 'alış' : 'satış'} kurları güncellendi (${data.effectiveDate}).`;
+          setRatesFeedback({ tone: 'info', message: msg });
+          showToast(msg);
+        }
+      } catch {
+        const cachedSnapshot = localStorageQuoteRepository.loadLastLiveRates();
+        if (
+          cachedSnapshot &&
+          activeQuote.currency.rateSource !== 'manual'
+        ) {
+          setQuote((prev) => ({
+            ...prev,
+            currency: {
+              ...prev.currency,
+              ratesToUsd: { ...cachedSnapshot.ratesToUsd },
+              rateSource: cachedSnapshot.source,
+              rateType: cachedSnapshot.rateType,
+              ratesFetchedAt: cachedSnapshot.fetchedAt,
+              ratesEffectiveDate: cachedSnapshot.effectiveDate,
+            },
+          }));
+          setIsDirty(true);
+          const msg = `Canlı kur servisine ulaşılamadı; tarayıcıdaki son kayıtlı kur (${cachedSnapshot.effectiveDate}) yüklendi.`;
+          setRatesFeedback({ tone: 'warning', message: msg });
+          showToast(msg, 'warning');
+        } else {
+          const msg =
+            'Canlı kur servisine ulaşılamadı. Mevcut/manuel kurlar korundu.';
+          setRatesFeedback({ tone: 'warning', message: msg });
+          showToast(msg, 'warning');
+        }
+      } finally {
+        setIsFetchingRates(false);
+      }
+    },
+    [activeQuote.currency.rateSource, showToast],
+  );
 
   const handleProfitModeChange = useCallback((profitMode: ProfitMode) => {
     setIsDirty(true);
@@ -544,6 +629,9 @@ export default function HomePage() {
             <QuoteFormPanel
               quote={activeQuote}
               result={result}
+              isFetchingRates={isFetchingRates}
+              ratesFeedback={ratesFeedback}
+              onFetchLiveRates={handleFetchLiveRates}
               onAddProduct={handleAddProduct}
               onUpdateProduct={handleUpdateProduct}
               onRemoveProduct={handleRemoveProduct}
