@@ -13,6 +13,8 @@ export type TradeDocumentType =
   | 'commercial-invoice'
   | 'packing-list';
 
+export type PdfLanguage = 'en' | 'de' | 'fr' | 'ar';
+
 export type PackageType =
   | 'carton'
   | 'pallet'

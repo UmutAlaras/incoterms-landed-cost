@@ -23,6 +23,7 @@ import type {
   FxRateType,
   Incoterm,
   LogisticsCosts,
+  PdfLanguage,
   ProductLineItem,
   ProfitMode,
   Quote,
@@ -160,6 +161,8 @@ export default function HomePage() {
   const [applyDefaultExporter, setApplyDefaultExporter] = useState(true);
   const [isDirty, setIsDirty] = useState(false);
   const [selectedIncoterm, setSelectedIncoterm] = useState<Incoterm>('CIF');
+  const [pdfLanguage, setPdfLanguage] = useState<PdfLanguage>('en');
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isRevisionsOpen, setIsRevisionsOpen] = useState(false);
   const [isFetchingRates, setIsFetchingRates] = useState(false);
@@ -617,23 +620,34 @@ export default function HomePage() {
   );
 
   const handleDownloadPdf = useCallback(
-    (incoterm: Incoterm, docType: TradeDocumentType = 'proforma') => {
+    async (incoterm: Incoterm, docType: TradeDocumentType = 'proforma') => {
       const label =
         docType === 'commercial-invoice'
           ? 'Commercial Invoice'
           : docType === 'packing-list'
             ? 'Packing List'
             : 'Proforma Invoice';
+      setIsExportingPdf(true);
       try {
-        generateTradeDocumentPdf(docType, activeQuote, result, incoterm);
-        showToast(`${incoterm} ${label} (PDF) başarıyla oluşturuldu.`);
+        await generateTradeDocumentPdf(
+          docType,
+          activeQuote,
+          result,
+          incoterm,
+          pdfLanguage,
+        );
+        showToast(
+          `${incoterm} ${label} (${pdfLanguage.toUpperCase()} PDF) başarıyla oluşturuldu.`,
+        );
       } catch (error) {
         const msg =
           error instanceof Error ? error.message : 'PDF oluşturulurken hata oluştu.';
         showToast(msg, 'warning');
+      } finally {
+        setIsExportingPdf(false);
       }
     },
-    [activeQuote, result, showToast],
+    [activeQuote, pdfLanguage, result, showToast],
   );
 
   return (
@@ -710,6 +724,9 @@ export default function HomePage() {
               result={result}
               selectedIncoterm={selectedIncoterm}
               transportMode={activeQuote.logistics.transportMode}
+              pdfLanguage={pdfLanguage}
+              isExportingPdf={isExportingPdf}
+              onPdfLanguageChange={setPdfLanguage}
               onSelectIncoterm={setSelectedIncoterm}
               onDownloadPdf={handleDownloadPdf}
             />
