@@ -158,6 +158,7 @@ export function createEmptyQuote(): Quote {
         unitNetWeightKg: 0,
         unitGrossWeightKg: 0,
         totalCbm: 0,
+        packageType: 'carton',
       },
     ],
     logistics: {

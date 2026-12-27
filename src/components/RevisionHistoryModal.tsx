@@ -9,7 +9,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { Quote } from '@/types/trade';
+import type { ProfitMode, Quote } from '@/types/trade';
 import { formatMoney, formatNumber, formatPercent, INCOTERMS } from '@/lib/format';
 import { compareQuoteRevisions, formatRevisionLabel } from '@/lib/quote-diff';
 
@@ -20,6 +20,10 @@ export interface RevisionHistoryModalProps {
   revisions: Quote[];
   onCreateRevision: (changeNote: string) => void;
   onLoadRevision: (quote: Quote) => void;
+}
+
+function formatProfitMode(mode: ProfitMode): string {
+  return mode === 'margin' ? 'Brüt Marj' : 'Markup';
 }
 
 function formatDateTr(isoString: string): string {
@@ -158,7 +162,13 @@ export function RevisionHistoryModal({
               <GitBranch className="h-3.5 w-3.5 text-blue-700" aria-hidden="true" />
               Yeni Revizyon Oluştur (Rev.{nextRevNumber})
             </h3>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSubmitRevision();
+              }}
+              className="flex flex-col gap-2 sm:flex-row"
+            >
               <label htmlFor="revision-change-note" className="sr-only">
                 Değişiklik notu
               </label>
@@ -171,14 +181,13 @@ export function RevisionHistoryModal({
                 className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
               />
               <button
-                type="button"
-                onClick={handleSubmitRevision}
+                type="submit"
                 className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-blue-800 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Rev.{nextRevNumber} Olarak Kaydet</span>
               </button>
-            </div>
+            </form>
             {revisions.length === 0 && (
               <p className="mt-2 text-[11px] text-slate-600">
                 İlk revizyon oluşturulduğunda mevcut teklif baz sürüm (Rev.0)
@@ -353,22 +362,42 @@ export function RevisionHistoryModal({
                             {formatMoney(row.targetPrice, diff.targetCurrency)}
                           </td>
                           <td
-                            className={`tabular-nums px-3 py-2 text-right font-semibold ${deltaTone(row.priceDelta)}`}
+                            className={`tabular-nums px-3 py-2 text-right font-semibold ${
+                              diff.currencyChanged
+                                ? 'text-slate-400'
+                                : deltaTone(row.priceDelta)
+                            }`}
                           >
-                            {row.priceDelta > 0 ? '+' : ''}
-                            {formatMoney(row.priceDelta, diff.targetCurrency)}
-                            {row.priceDeltaPct !== null && (
-                              <span className="ml-1 text-[10px] font-normal">
-                                ({row.priceDeltaPct > 0 ? '+' : ''}
-                                {formatNumber(row.priceDeltaPct, 1)}%)
-                              </span>
+                            {diff.currencyChanged ? (
+                              '—'
+                            ) : (
+                              <>
+                                {row.priceDelta > 0 ? '+' : ''}
+                                {formatMoney(row.priceDelta, diff.targetCurrency)}
+                                {row.priceDeltaPct !== null && (
+                                  <span className="ml-1 text-[10px] font-normal">
+                                    ({row.priceDeltaPct > 0 ? '+' : ''}
+                                    {formatNumber(row.priceDeltaPct, 1)}%)
+                                  </span>
+                                )}
+                              </>
                             )}
                           </td>
                           <td
-                            className={`tabular-nums px-3 py-2 text-right font-semibold ${profitDeltaTone(row.profitDelta)}`}
+                            className={`tabular-nums px-3 py-2 text-right font-semibold ${
+                              diff.currencyChanged
+                                ? 'text-slate-400'
+                                : profitDeltaTone(row.profitDelta)
+                            }`}
                           >
-                            {row.profitDelta > 0 ? '+' : ''}
-                            {formatMoney(row.profitDelta, diff.targetCurrency)}
+                            {diff.currencyChanged ? (
+                              '—'
+                            ) : (
+                              <>
+                                {row.profitDelta > 0 ? '+' : ''}
+                                {formatMoney(row.profitDelta, diff.targetCurrency)}
+                              </>
+                            )}
                           </td>
                           <td
                             className={`tabular-nums px-3 py-2 text-right font-semibold ${profitDeltaTone(row.marginDeltaPct)}`}
@@ -393,37 +422,52 @@ export function RevisionHistoryModal({
                     <div className="flex justify-between">
                       <span className="text-slate-600">Ana Navlun:</span>
                       <span
-                        className={`tabular-nums font-semibold ${deltaTone(diff.logisticsChange.mainFreightDelta)}`}
+                        className={`tabular-nums font-semibold ${
+                          diff.currencyChanged
+                            ? 'text-slate-400'
+                            : deltaTone(diff.logisticsChange.mainFreightDelta)
+                        }`}
                       >
-                        {diff.logisticsChange.mainFreightDelta > 0 ? '+' : ''}
-                        {formatMoney(
-                          diff.logisticsChange.mainFreightDelta,
-                          diff.targetCurrency,
-                        )}
+                        {diff.currencyChanged
+                          ? '—'
+                          : `${diff.logisticsChange.mainFreightDelta > 0 ? '+' : ''}${formatMoney(
+                              diff.logisticsChange.mainFreightDelta,
+                              diff.targetCurrency,
+                            )}`}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Çıkış Lojistiği:</span>
                       <span
-                        className={`tabular-nums font-semibold ${deltaTone(diff.logisticsChange.exportLogisticsDelta)}`}
+                        className={`tabular-nums font-semibold ${
+                          diff.currencyChanged
+                            ? 'text-slate-400'
+                            : deltaTone(diff.logisticsChange.exportLogisticsDelta)
+                        }`}
                       >
-                        {diff.logisticsChange.exportLogisticsDelta > 0 ? '+' : ''}
-                        {formatMoney(
-                          diff.logisticsChange.exportLogisticsDelta,
-                          diff.targetCurrency,
-                        )}
+                        {diff.currencyChanged
+                          ? '—'
+                          : `${diff.logisticsChange.exportLogisticsDelta > 0 ? '+' : ''}${formatMoney(
+                              diff.logisticsChange.exportLogisticsDelta,
+                              diff.targetCurrency,
+                            )}`}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Varış Masrafları:</span>
                       <span
-                        className={`tabular-nums font-semibold ${deltaTone(diff.logisticsChange.destinationCostsDelta)}`}
+                        className={`tabular-nums font-semibold ${
+                          diff.currencyChanged
+                            ? 'text-slate-400'
+                            : deltaTone(diff.logisticsChange.destinationCostsDelta)
+                        }`}
                       >
-                        {diff.logisticsChange.destinationCostsDelta > 0 ? '+' : ''}
-                        {formatMoney(
-                          diff.logisticsChange.destinationCostsDelta,
-                          diff.targetCurrency,
-                        )}
+                        {diff.currencyChanged
+                          ? '—'
+                          : `${diff.logisticsChange.destinationCostsDelta > 0 ? '+' : ''}${formatMoney(
+                              diff.logisticsChange.destinationCostsDelta,
+                              diff.targetCurrency,
+                            )}`}
                       </span>
                     </div>
                   </div>
@@ -437,8 +481,8 @@ export function RevisionHistoryModal({
                     <div className="flex justify-between">
                       <span className="text-slate-600">Kâr Modu:</span>
                       <span className="font-semibold text-slate-900">
-                        {diff.profitChange.baseMode} →{' '}
-                        {diff.profitChange.targetMode}
+                        {formatProfitMode(diff.profitChange.baseMode)} →{' '}
+                        {formatProfitMode(diff.profitChange.targetMode)}
                       </span>
                     </div>
                     <div className="flex justify-between">
@@ -486,13 +530,18 @@ export function RevisionHistoryModal({
                     <div className="flex justify-between">
                       <span className="text-slate-600">Baz Maliyet Δ:</span>
                       <span
-                        className={`tabular-nums font-semibold ${deltaTone(diff.productChange.productCostDelta)}`}
+                        className={`tabular-nums font-semibold ${
+                          diff.currencyChanged
+                            ? 'text-slate-400'
+                            : deltaTone(diff.productChange.productCostDelta)
+                        }`}
                       >
-                        {diff.productChange.productCostDelta > 0 ? '+' : ''}
-                        {formatMoney(
-                          diff.productChange.productCostDelta,
-                          diff.targetCurrency,
-                        )}
+                        {diff.currencyChanged
+                          ? '—'
+                          : `${diff.productChange.productCostDelta > 0 ? '+' : ''}${formatMoney(
+                              diff.productChange.productCostDelta,
+                              diff.targetCurrency,
+                            )}`}
                       </span>
                     </div>
                     {diff.productChange.addedSkus.length > 0 && (

@@ -10,9 +10,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'Incoterms 2020 & Landed Cost | Proforma Invoice Motoru',
+  title: 'Incoterms 2020 & Landed Cost | Dış Ticaret Belge Motoru',
   description:
-    'Türk KOBİ ihracatçıları için çoklu ürün ve çoklu para birimli EXW, FOB, CIF, DDP maliyet hesaplama ve İngilizce Proforma Invoice (PDF) oluşturma platformu.',
+    'Türk KOBİ ihracatçıları için çoklu ürün ve çoklu para birimli EXW, FOB, CIF, DDP maliyet hesaplama, TCMB canlı kur ve EN/DE/FR/AR Proforma Invoice, Commercial Invoice & Packing List PDF platformu.',
 };
 
 export default function RootLayout({

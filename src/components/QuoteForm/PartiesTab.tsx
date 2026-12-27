@@ -175,7 +175,7 @@ export function PartiesTab({
 
             <div className="flex-1 min-w-[180px] space-y-1.5">
               <p className="text-xs font-semibold text-slate-800">
-                Firma Logosu (Proforma PDF için opsiyonel)
+                Firma Logosu (PDF belgeleri için opsiyonel)
               </p>
               <p className="text-[11px] text-slate-500">
                 PNG, JPEG veya WEBP • Maks. 1.5 MB
@@ -524,6 +524,14 @@ export function PartiesTab({
             placeholder="Otomatik (örn: PL-2026-0142)"
             mono
           />
+          <TextField
+            id="term-invoice-date"
+            label="Fatura Tarihi (CI / PL — opsiyonel)"
+            type="date"
+            value={terms.invoiceDate ?? ''}
+            onChange={(invoiceDate) => onTermsChange({ invoiceDate })}
+            className="sm:col-span-2"
+          />
 
           <div className="space-y-1 sm:col-span-2">
             <label
@@ -568,7 +576,7 @@ export function PartiesTab({
               htmlFor="term-notes"
               className="block text-xs font-semibold text-slate-700"
             >
-              Notlar / Ambalaj Bilgisi (PDF&apos;te İngilizce görünür)
+              Notlar / Ambalaj Bilgisi (PDF belgesinde yer alır)
             </label>
             <textarea
               id="term-notes"

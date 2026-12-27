@@ -83,9 +83,9 @@ export function QuoteFormPanel({
       icon: Package,
       badge: quote.products.length,
     },
-    { id: 'logistics', label: 'Lojistik & Gümrük', icon: Truck },
+    { id: 'logistics', label: 'Lojistik', icon: Truck },
     { id: 'currency', label: 'Kur & Kâr', icon: Coins },
-    { id: 'parties', label: 'Taraflar & Şartlar', icon: Building2 },
+    { id: 'parties', label: 'Taraflar', icon: Building2 },
   ];
 
   return (
@@ -174,6 +174,7 @@ export function QuoteFormPanel({
             aria-labelledby="tab-currency"
           >
             <CurrencyProfitTab
+              key={quote.id}
               currency={quote.currency}
               profitMode={quote.profitMode}
               profitRatePct={quote.profitRatePct}

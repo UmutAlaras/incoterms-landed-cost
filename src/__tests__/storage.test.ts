@@ -270,4 +270,49 @@ describe('localStorageQuoteRepository', () => {
     expect(failRev.revision).toBeNull();
     expect(failRev.quotes.map((q) => q.id)).toEqual(['quote-root']);
   });
+
+  it('strips revision metadata when duplicating a revised quote', () => {
+    const root: Quote = { ...createDemoQuote(), id: 'family-root' };
+    const rev1 = localStorageQuoteRepository.createRevision(root, 'Rev 1 note');
+    const rev2 = localStorageQuoteRepository.createRevision(
+      rev1.revision!,
+      'Rev 2 note',
+    );
+    expect(rev2.revision?.parentQuoteId).toBe('family-root');
+    expect(rev2.revision?.revisionNumber).toBe(2);
+
+    const dup = localStorageQuoteRepository.duplicate(rev2.revision!.id);
+    expect(dup.saved).toBe(true);
+    expect(dup.duplicated).not.toBeNull();
+    expect(dup.duplicated?.parentQuoteId).toBeUndefined();
+    expect(dup.duplicated?.revisionNumber).toBeUndefined();
+    expect(dup.duplicated?.changeNote).toBeUndefined();
+  });
+
+  it('restricts exporter logoDataUrl to PNG/JPEG/WEBP base64 data URLs', () => {
+    const baseProfile = createDemoQuote().exporter;
+
+    expect(
+      localStorageQuoteRepository.saveExporterProfile({
+        ...baseProfile,
+        logoDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      }),
+    ).toBe(true);
+    expect(localStorageQuoteRepository.loadExporterProfile()).not.toBeNull();
+
+    for (const badUrl of [
+      'javascript:alert(1)',
+      'data:image/svg+xml;base64,PHN2Zz4=',
+      'https://example.com/logo.png',
+    ]) {
+      memory.seed(EXPORTER_PROFILE_STORAGE_KEY, {
+        ...baseProfile,
+        logoDataUrl: badUrl,
+      });
+      expect(
+        localStorageQuoteRepository.loadExporterProfile(),
+        `Expected ${badUrl} to be rejected`,
+      ).toBeNull();
+    }
+  });
 });

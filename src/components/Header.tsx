@@ -37,7 +37,7 @@ export function Header({
   onOpenSavedDrawer,
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/90">
+    <header className="sm:sticky sm:top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/90">
       <div className="mx-auto flex max-w-[1600px] flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
         {/* Brand + editable active quote title */}
         <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 min-w-0">
@@ -53,7 +53,7 @@ export function Header({
                 Incoterms 2020 &amp; Landed Cost
               </h1>
               <p className="text-xs font-medium text-slate-500">
-                Proforma Invoice (PDF) Motoru
+                Proforma, CI &amp; Packing List PDF Motoru
               </p>
             </div>
           </div>

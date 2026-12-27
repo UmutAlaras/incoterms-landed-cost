@@ -85,7 +85,10 @@ export function NumericInput({
 
     if (normalized === '' || normalized === '-' || normalized === '.') {
       if (!preserveOnEmptyBlur) {
-        onValueChange(0);
+        const next = clampValue(0);
+        if (!Object.is(next, value)) {
+          onValueChange(next);
+        }
       }
       return;
     }
@@ -95,7 +98,10 @@ export function NumericInput({
       if (preserveOnEmptyBlur && min !== undefined && parsed < min) {
         return;
       }
-      onValueChange(clampValue(parsed));
+      const next = clampValue(parsed);
+      if (!Object.is(next, value)) {
+        onValueChange(next);
+      }
     }
   }
 
@@ -104,7 +110,10 @@ export function NumericInput({
     const normalized = draft.trim().replace(/,/g, '.');
     if (normalized === '' || normalized === '-' || normalized === '.') {
       if (!preserveOnEmptyBlur) {
-        onValueChange(clampValue(0));
+        const next = clampValue(0);
+        if (!Object.is(next, value)) {
+          onValueChange(next);
+        }
       }
       setDraft('');
       return;
@@ -115,7 +124,10 @@ export function NumericInput({
         setDraft('');
         return;
       }
-      onValueChange(clampValue(parsed));
+      const next = clampValue(parsed);
+      if (!Object.is(next, value)) {
+        onValueChange(next);
+      }
     }
     setDraft('');
   }

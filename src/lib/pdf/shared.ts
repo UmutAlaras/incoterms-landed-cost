@@ -1,14 +1,12 @@
 import { jsPDF } from 'jspdf';
-import autoTable, { type RowInput } from 'jspdf-autotable';
+import autoTable, { type CellHookData, type RowInput } from 'jspdf-autotable';
 import type {
   Currency,
   Incoterm,
-  PackageType,
   PdfLanguage,
   Quote,
   QuoteCalculationResult,
   TradeDocumentType,
-  TransportMode,
 } from '@/types/trade';
 import {
   UNIT_LABELS,
@@ -92,21 +90,6 @@ export const MARGIN_RIGHT = 14;
 export const MARGIN_BOTTOM = 18;
 export const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT; // 182mm
 export const FOOTER_BLOCK_MIN_HEIGHT = 55;
-
-export const TRANSPORT_MODE_LABELS: Record<TransportMode, string> = {
-  sea: 'Sea Freight',
-  air: 'Air Freight',
-  road: 'Road Freight',
-};
-
-export const PACKAGE_TYPE_LABELS: Record<PackageType, string> = {
-  carton: 'Carton',
-  pallet: 'Pallet',
-  crate: 'Crate',
-  drum: 'Drum',
-  bag: 'Bag',
-  roll: 'Roll',
-};
 
 const CHAR_REPLACEMENTS: Array<[RegExp, string]> = [
   [/ğ/g, 'g'],
@@ -229,6 +212,56 @@ export function wrapPdfText(
       ? shapeAndReorderArabicLine(doc, line)
       : line,
   );
+}
+
+/**
+ * Wraps Arabic/RTL autoTable cells before visual reordering so multi-line cells
+ * keep logical top-to-bottom line order inside jspdf-autotable.
+ */
+export function formatTableCellText(
+  doc: jsPDF,
+  ctx: PdfRenderContext,
+  raw: string,
+  cellWidth: number,
+  horizontalPadding: number,
+  fontSize: number,
+  fontStyle: 'normal' | 'bold' = 'normal',
+): string {
+  if (!ctx.unicodeFontActive) {
+    return sanitizePdfText(raw);
+  }
+  const cleaned = cleanUnicodeText(raw);
+  if (!cleaned) return '';
+  if (!ctx.isRtl && !/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(cleaned)) {
+    return cleaned;
+  }
+  setPdfFont(doc, ctx, fontStyle);
+  doc.setFontSize(fontSize);
+  const maxW = Math.max(8, cellWidth - horizontalPadding - 0.5);
+  return wrapPdfText(doc, ctx, cleaned, maxW).join('\n');
+}
+
+/**
+ * Mirrors columnStyles halign onto autoTable head and unspanned foot cells
+ * because jspdf-autotable v5 only inherits columnStyles into body cells.
+ */
+export function applyColumnAlignmentToHeadAndFoot(
+  columnStyles: Record<
+    number,
+    { cellWidth?: number; halign?: 'left' | 'center' | 'right' }
+  >,
+) {
+  return (data: CellHookData): void => {
+    if (
+      (data.section === 'head' || data.section === 'foot') &&
+      data.cell.colSpan === 1
+    ) {
+      const colAlign = columnStyles[data.column.index]?.halign;
+      if (colAlign) {
+        data.cell.styles.halign = colAlign;
+      }
+    }
+  };
 }
 
 export function safeFilenamePart(raw: string): string {
@@ -1028,6 +1061,7 @@ export function drawProductTable(
   startY: number,
 ): number {
   const t = ctx.t;
+  const productHeaderWidths = [12, 58, 26, 18, 14, 26, 28];
   const ltrHeaders = [
     t.itemNo,
     t.description,
@@ -1036,23 +1070,25 @@ export function drawProductTable(
     t.unit,
     t.unitPrice,
     t.totalAmount,
-  ].map((h) => formatPdfText(doc, ctx, h));
+  ].map((h, i) =>
+    formatTableCellText(doc, ctx, h, productHeaderWidths[i], 4.4, 7.3, 'bold'),
+  );
 
   const ltrBodyRows: string[][] =
     rows.length > 0
       ? rows.map((row) => [
           String(row.itemNo),
-          formatPdfText(doc, ctx, row.description),
-          formatPdfText(doc, ctx, row.hsCode),
+          formatTableCellText(doc, ctx, row.description, 58, 4.4, 7.4, 'normal'),
+          formatTableCellText(doc, ctx, row.hsCode, 26, 4.4, 7.4, 'normal'),
           formatNumber(row.quantity, Number.isInteger(row.quantity) ? 0 : 2),
-          formatPdfText(doc, ctx, row.unit),
+          formatTableCellText(doc, ctx, row.unit, 14, 4.4, 7.4, 'normal'),
           formatUnitPriceIso(row, currency),
           moneyIso(row.totalAmount, currency),
         ])
       : [
           [
             '-',
-            formatPdfText(doc, ctx, t.noLineItems),
+            formatTableCellText(doc, ctx, t.noLineItems, 58, 4.4, 7.4, 'normal'),
             '-',
             '-',
             '-',
@@ -1066,7 +1102,15 @@ export function drawProductTable(
     ? ltrBodyRows.map((r) => [...r].reverse())
     : ltrBodyRows;
 
-  const subtotalText = formatPdfText(doc, ctx, t.goodsSubtotal);
+  const subtotalText = formatTableCellText(
+    doc,
+    ctx,
+    t.goodsSubtotal,
+    154,
+    4.4,
+    7.8,
+    'bold',
+  );
   const footRow: RowInput = ctx.isRtl
     ? [
         {
@@ -1159,6 +1203,7 @@ export function drawProductTable(
       cellPadding: { top: 2.6, right: 2.2, bottom: 2.6, left: 2.2 },
     },
     columnStyles,
+    didParseCell: applyColumnAlignmentToHeadAndFoot(columnStyles),
   });
 
   return getLastTableFinalY(doc, startY) + 5;
@@ -1313,26 +1358,73 @@ export function drawFinancialSummarySection(
   }
 
   const summaryRowsRaw: Array<[string, string]> = [
-    [formatPdfText(doc, ctx, t.goodsSubtotal), moneyIso(exwSubtotal, currency)],
+    [
+      formatTableCellText(doc, ctx, t.goodsSubtotal, 68, 5, 7.3, 'normal'),
+      moneyIso(exwSubtotal, currency),
+    ],
     ...charges.map(
       (line): [string, string] => [
-        formatPdfText(doc, ctx, line.label),
+        formatTableCellText(doc, ctx, line.label, 68, 5, 7.3, 'normal'),
         moneyIso(line.amount, currency),
       ],
     ),
   ];
 
   const summaryHead = ctx.isRtl
-    ? [formatPdfText(doc, ctx, t.amount), formatPdfText(doc, ctx, `${t.financialSummary} (${currency})`)]
-    : [formatPdfText(doc, ctx, `${t.financialSummary} (${currency})`), formatPdfText(doc, ctx, t.amount)];
+    ? [
+        formatTableCellText(doc, ctx, t.amount, 34, 5, 7.3, 'bold'),
+        formatTableCellText(
+          doc,
+          ctx,
+          `${t.financialSummary} (${currency})`,
+          68,
+          5,
+          7.3,
+          'bold',
+        ),
+      ]
+    : [
+        formatTableCellText(
+          doc,
+          ctx,
+          `${t.financialSummary} (${currency})`,
+          68,
+          5,
+          7.3,
+          'bold',
+        ),
+        formatTableCellText(doc, ctx, t.amount, 34, 5, 7.3, 'bold'),
+      ];
 
   const summaryBody: RowInput[] = ctx.isRtl
     ? summaryRowsRaw.map(([label, amt]) => [amt, label])
     : summaryRowsRaw;
 
+  const formattedGrandTotalLabel = formatTableCellText(
+    doc,
+    ctx,
+    grandTotalLabel,
+    68,
+    5,
+    8.2,
+    'bold',
+  );
   const summaryFoot: RowInput = ctx.isRtl
-    ? [moneyIso(grandTotal, currency), formatPdfText(doc, ctx, grandTotalLabel)]
-    : [formatPdfText(doc, ctx, grandTotalLabel), moneyIso(grandTotal, currency)];
+    ? [moneyIso(grandTotal, currency), formattedGrandTotalLabel]
+    : [formattedGrandTotalLabel, moneyIso(grandTotal, currency)];
+
+  const summaryColumnStyles: Record<
+    number,
+    { cellWidth: number; halign: 'left' | 'center' | 'right' }
+  > = ctx.isRtl
+    ? {
+        0: { cellWidth: 34, halign: 'left' },
+        1: { cellWidth: 68, halign: 'right' },
+      }
+    : {
+        0: { cellWidth: 68, halign: 'left' },
+        1: { cellWidth: 34, halign: 'right' },
+      };
 
   autoTable(doc, {
     startY: y,
@@ -1380,15 +1472,8 @@ export function drawFinancialSummarySection(
       fontSize: 8.2,
       cellPadding: { top: 2.8, right: 2.5, bottom: 2.8, left: 2.5 },
     },
-    columnStyles: ctx.isRtl
-      ? {
-          0: { cellWidth: 34, halign: 'left' },
-          1: { cellWidth: 68, halign: 'right' },
-        }
-      : {
-          0: { cellWidth: 68, halign: 'left' },
-          1: { cellWidth: 34, halign: 'right' },
-        },
+    columnStyles: summaryColumnStyles,
+    didParseCell: applyColumnAlignmentToHeadAndFoot(summaryColumnStyles),
   });
 
   const summaryEndY = getLastTableFinalY(doc, y + 30);
@@ -1435,8 +1520,12 @@ export function drawNotesSection(
       bottom: 20,
     },
     tableWidth: CONTENT_WIDTH,
-    head: [[formatPdfText(doc, ctx, ctx.t.notesTitle)]],
-    body: [[formatPdfText(doc, ctx, rawNotes)]],
+    head: [
+      [formatTableCellText(doc, ctx, ctx.t.notesTitle, CONTENT_WIDTH, 5, 7.4, 'bold')],
+    ],
+    body: [
+      [formatTableCellText(doc, ctx, rawNotes, CONTENT_WIDTH, 6, 7.4, 'normal')],
+    ],
     theme: 'grid',
     showHead: 'everyPage',
     styles: {

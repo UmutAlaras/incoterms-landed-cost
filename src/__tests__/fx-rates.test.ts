@@ -5,6 +5,7 @@ import {
   fetchLiveFxRates,
   FRANKFURTER_LATEST_URL,
   FX_CACHE_FRESH_TTL_MS,
+  FX_FALLBACK_CACHE_TTL_MS,
   FxRatesUnavailableError,
   parseFrankfurterJson,
   parseTcmbXml,
@@ -276,5 +277,66 @@ describe('GET /api/rates route handler', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     const body = (await res.json()) as { error: string };
     expect(body.error).toBeTruthy();
+  });
+
+  it('preserves Frankfurter warning on cache hit within 15 min, retries TCMB after 15 min, and sets no-store header', async () => {
+    let time = Date.parse('2026-12-26T10:00:00.000Z');
+    const dateSpy = vi.spyOn(Date, 'now').mockImplementation(() => time);
+    let tcmbAvailable = false;
+
+    try {
+      const fetchMock = vi.fn<typeof fetch>(async (url) => {
+        if (String(url) === TCMB_TODAY_XML_URL) {
+          return tcmbAvailable
+            ? new Response(SAMPLE_TCMB_XML, { status: 200 })
+            : new Response('Down', { status: 503 });
+        }
+        if (String(url) === FRANKFURTER_LATEST_URL) {
+          return new Response(JSON.stringify(SAMPLE_FRANKFURTER_JSON), {
+            status: 200,
+          });
+        }
+        throw new Error(`Unexpected URL: ${String(url)}`);
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const first = await fetchLiveFxRates({
+        rateType: 'selling',
+        fetchImpl: fetchMock,
+        now: () => time,
+      });
+      expect(first.source).toBe('frankfurter');
+      expect(first.warning).toContain('Frankfurter');
+
+      // Within 15 min: returns cached fallback WITH warning intact
+      time += FX_FALLBACK_CACHE_TTL_MS - 1000;
+      const cachedFallback = await fetchLiveFxRates({
+        rateType: 'selling',
+        fetchImpl: fetchMock,
+        now: () => time,
+      });
+      expect(cachedFallback.cached).toBe(true);
+      expect(cachedFallback.source).toBe('frankfurter');
+      expect(cachedFallback.warning).toContain('Frankfurter');
+
+      // Route handler must send no-store on Frankfurter fallback responses
+      const routeRes = await GET(new NextRequest('http://localhost/api/rates'));
+      expect(routeRes.status).toBe(200);
+      expect(routeRes.headers.get('Cache-Control')).toBe('no-store');
+
+      // After 15 min: retries TCMB and recovers primary rates
+      tcmbAvailable = true;
+      time += 2000;
+      const recovered = await fetchLiveFxRates({
+        rateType: 'selling',
+        fetchImpl: fetchMock,
+        now: () => time,
+      });
+      expect(recovered.source).toBe('tcmb');
+      expect(recovered.cached).toBe(false);
+      expect(recovered.warning).toBeUndefined();
+    } finally {
+      dateSpy.mockRestore();
+    }
   });
 });
