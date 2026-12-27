@@ -4,6 +4,7 @@ import { Package, Plus, Trash2 } from 'lucide-react';
 import type {
   Currency,
   LineItemCalculation,
+  PackageType,
   ProductLineItem,
   ProductUnit,
   QuoteTotals,
@@ -13,6 +14,14 @@ import { MoneyAmountInput } from './MoneyAmountInput';
 import { NumericInput } from './NumericInput';
 
 const UNIT_OPTIONS = Object.keys(UNIT_LABELS) as ProductUnit[];
+const PACKAGE_TYPE_OPTIONS: Array<{ value: PackageType; label: string }> = [
+  { value: 'carton', label: 'Koli' },
+  { value: 'pallet', label: 'Palet' },
+  { value: 'crate', label: 'Sandık' },
+  { value: 'drum', label: 'Varil' },
+  { value: 'bag', label: 'Çuval' },
+  { value: 'roll', label: 'Rulo' },
+];
 
 export interface ProductsTabProps {
   products: ProductLineItem[];
@@ -265,6 +274,95 @@ export function ProductsTab({
                       min={0}
                       placeholder="0.00"
                       className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 shadow-xs placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Packing List metadata row */}
+                  <div className="space-y-1 sm:col-span-3">
+                    <label
+                      htmlFor={`${idPrefix}-pkg-count`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      Paket Adedi
+                    </label>
+                    <NumericInput
+                      id={`${idPrefix}-pkg-count`}
+                      value={product.packageCount ?? 0}
+                      onValueChange={(val) =>
+                        onUpdateProduct(product.id, {
+                          packageCount: val > 0 ? Math.round(val) : undefined,
+                        })
+                      }
+                      min={0}
+                      placeholder="0"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 shadow-xs placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-3">
+                    <label
+                      htmlFor={`${idPrefix}-pkg-type`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      Ambalaj Tipi
+                    </label>
+                    <select
+                      id={`${idPrefix}-pkg-type`}
+                      value={product.packageType ?? 'carton'}
+                      onChange={(e) =>
+                        onUpdateProduct(product.id, {
+                          packageType: e.target.value as PackageType,
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-medium text-slate-900 shadow-xs hover:border-slate-300 focus:border-blue-600 focus:outline-none cursor-pointer"
+                    >
+                      {PACKAGE_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-3">
+                    <label
+                      htmlFor={`${idPrefix}-pkg-dims`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      Ölçü (cm)
+                    </label>
+                    <input
+                      id={`${idPrefix}-pkg-dims`}
+                      type="text"
+                      value={product.packageDimensionsCm ?? ''}
+                      onChange={(e) =>
+                        onUpdateProduct(product.id, {
+                          packageDimensionsCm: e.target.value,
+                        })
+                      }
+                      placeholder="120x80x85"
+                      className="tabular-nums w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 shadow-xs placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-3">
+                    <label
+                      htmlFor={`${idPrefix}-marks`}
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      Sevk İşareti
+                    </label>
+                    <input
+                      id={`${idPrefix}-marks`}
+                      type="text"
+                      value={product.shippingMarks ?? ''}
+                      onChange={(e) =>
+                        onUpdateProduct(product.id, {
+                          shippingMarks: e.target.value,
+                        })
+                      }
+                      placeholder="AHS #1-4"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 shadow-xs placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-600 focus:outline-none"
                     />
                   </div>
                 </div>

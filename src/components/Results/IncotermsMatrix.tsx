@@ -1,9 +1,10 @@
 'use client';
 
-import { CheckCircle2, Download, FileDown } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Download, FileDown, Receipt } from 'lucide-react';
 import type {
   Incoterm,
   QuoteCalculationResult,
+  TradeDocumentType,
   TransportMode,
 } from '@/types/trade';
 import {
@@ -19,7 +20,7 @@ export interface IncotermsMatrixProps {
   selectedIncoterm: Incoterm;
   transportMode?: TransportMode;
   onSelectIncoterm: (incoterm: Incoterm) => void;
-  onDownloadPdf: (incoterm: Incoterm) => void;
+  onDownloadPdf: (incoterm: Incoterm, docType?: TradeDocumentType) => void;
 }
 
 export function IncotermsMatrix({
@@ -418,16 +419,34 @@ export function IncotermsMatrix({
             )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => onDownloadPdf(selectedIncoterm)}
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-blue-800 active:bg-blue-900 cursor-pointer"
-        >
-          <FileDown className="h-4 w-4" aria-hidden="true" />
-          <span>
-            İngilizce Proforma Invoice (PDF) İndir — {selectedIncoterm}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onDownloadPdf(selectedIncoterm, 'proforma')}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-blue-800 active:bg-blue-900 cursor-pointer"
+          >
+            <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Proforma Invoice ({selectedIncoterm})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onDownloadPdf(selectedIncoterm, 'commercial-invoice')}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-slate-800 cursor-pointer"
+          >
+            <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Commercial Invoice</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onDownloadPdf(selectedIncoterm, 'packing-list')}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-xs transition-colors hover:border-slate-400 hover:bg-slate-100 cursor-pointer"
+          >
+            <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Packing List</span>
+          </button>
+        </div>
       </div>
     </section>
   );

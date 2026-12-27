@@ -508,6 +508,61 @@ export function PartiesTab({
             className="sm:col-span-2"
           />
 
+          <TextField
+            id="term-invoice-no"
+            label="Ticari Fatura No (CI — opsiyonel)"
+            value={terms.invoiceNo ?? ''}
+            onChange={(invoiceNo) => onTermsChange({ invoiceNo })}
+            placeholder="Otomatik (örn: CI-2026-0142)"
+            mono
+          />
+          <TextField
+            id="term-packing-no"
+            label="Çeki Listesi No (PL — opsiyonel)"
+            value={terms.packingListNo ?? ''}
+            onChange={(packingListNo) => onTermsChange({ packingListNo })}
+            placeholder="Otomatik (örn: PL-2026-0142)"
+            mono
+          />
+
+          <div className="space-y-1 sm:col-span-2">
+            <label
+              htmlFor="term-origin-decl"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Menşe Beyanı (Commercial Invoice — opsiyonel)
+            </label>
+            <textarea
+              id="term-origin-decl"
+              rows={2}
+              value={terms.originDeclaration ?? ''}
+              onChange={(e) =>
+                onTermsChange({ originDeclaration: e.target.value })
+              }
+              placeholder="Boş bırakılırsa menşe ülkeye göre standart beyan kullanılır..."
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-600 focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-1 sm:col-span-2">
+            <label
+              htmlFor="term-payment-decl"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Ödeme Beyanı (Commercial Invoice — opsiyonel)
+            </label>
+            <textarea
+              id="term-payment-decl"
+              rows={2}
+              value={terms.paymentDeclaration ?? ''}
+              onChange={(e) =>
+                onTermsChange({ paymentDeclaration: e.target.value })
+              }
+              placeholder="Boş bırakılırsa ödeme şartına göre standart beyan kullanılır..."
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-600 focus:outline-none"
+            />
+          </div>
+
           <div className="space-y-1 sm:col-span-2">
             <label
               htmlFor="term-notes"
