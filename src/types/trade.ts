@@ -8,6 +8,19 @@ export type TransportMode = 'sea' | 'air' | 'road';
 
 export type ProductUnit = 'pcs' | 'kg' | 'set' | 'box' | 'meter' | 'pallet';
 
+export type TradeDocumentType =
+  | 'proforma'
+  | 'commercial-invoice'
+  | 'packing-list';
+
+export type PackageType =
+  | 'carton'
+  | 'pallet'
+  | 'crate'
+  | 'drum'
+  | 'bag'
+  | 'roll';
+
 export interface MoneyAmount {
   amount: number;
   currency: Currency;
@@ -23,6 +36,10 @@ export interface ProductLineItem {
   unitNetWeightKg: number;
   unitGrossWeightKg: number;
   totalCbm: number;
+  packageCount?: number;
+  packageType?: PackageType;
+  packageDimensionsCm?: string;
+  shippingMarks?: string;
 }
 
 export interface LogisticsCosts {
@@ -102,6 +119,11 @@ export interface CommercialTerms {
   paymentTerms: string;
   leadTime: string;
   notes?: string;
+  invoiceNo?: string;
+  invoiceDate?: string;
+  packingListNo?: string;
+  originDeclaration?: string;
+  paymentDeclaration?: string;
 }
 
 export interface Quote {

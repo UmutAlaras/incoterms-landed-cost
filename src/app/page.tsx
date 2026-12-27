@@ -26,6 +26,7 @@ import type {
   ProductLineItem,
   ProfitMode,
   Quote,
+  TradeDocumentType,
 } from '@/types/trade';
 import type { LiveFxRatesResponse } from '@/lib/fx-rates';
 import { calculateQuote } from '@/lib/trade-calculator';
@@ -35,7 +36,7 @@ import {
   localStorageQuoteRepository,
   SAVED_QUOTES_STORAGE_KEY,
 } from '@/lib/storage';
-import { generateProformaPdf } from '@/lib/pdf-generator';
+import { generateTradeDocumentPdf } from '@/lib/pdf-generator';
 import { Header } from '@/components/Header';
 import { QuoteFormPanel } from '@/components/QuoteForm/QuoteFormPanel';
 import type { RatesFeedback } from '@/components/QuoteForm/CurrencyProfitTab';
@@ -572,12 +573,16 @@ export default function HomePage() {
   }, [activeQuote.exporter, showToast]);
 
   const handleDownloadPdf = useCallback(
-    (incoterm: Incoterm) => {
+    (incoterm: Incoterm, docType: TradeDocumentType = 'proforma') => {
+      const label =
+        docType === 'commercial-invoice'
+          ? 'Commercial Invoice'
+          : docType === 'packing-list'
+            ? 'Packing List'
+            : 'Proforma Invoice';
       try {
-        generateProformaPdf(activeQuote, result, incoterm);
-        showToast(
-          `${incoterm} Proforma Invoice (PDF) başarıyla oluşturuldu.`,
-        );
+        generateTradeDocumentPdf(docType, activeQuote, result, incoterm);
+        showToast(`${incoterm} ${label} (PDF) başarıyla oluşturuldu.`);
       } catch (error) {
         const msg =
           error instanceof Error ? error.message : 'PDF oluşturulurken hata oluştu.';

@@ -38,7 +38,12 @@ incoterms-landed-cost/
 │   ├── lib/                       # Çekirdek iş mantığı (UI'dan bağımsız)
 │   │   ├── trade-calculator.ts    # Incoterms® 2020 hesaplama motoru
 │   │   ├── fx-rates.ts            # TCMB XML / Frankfurter JSON ayrıştırıcı & önbellek
-│   │   ├── pdf-generator.ts       # İngilizce Proforma Invoice PDF motoru
+│   │   ├── pdf-generator.ts       # Belge üretim cephesi (Proforma / CI / Packing List)
+│   │   ├── pdf/                   # Modüler PDF şablon katmanı
+│   │   │   ├── shared.ts          # Ortak başlık, taraf kutuları, mutabakat & tablo yardımcıları
+│   │   │   ├── proforma.ts        # Proforma Invoice PDF şablonu
+│   │   │   ├── commercial-invoice.ts  # Commercial Invoice PDF şablonu (menşe/ödeme beyanlı)
+│   │   │   └── packing-list.ts    # Packing List PDF şablonu (koli/ölçü/HS özeti)
 │   │   ├── format.ts              # Sayı, para birimi, yüzde ve lokasyon biçimleyiciler
 │   │   ├── storage.ts             # QuoteRepository arayüzü + localStorage adaptörü
 │   │   └── demo-scenarios.ts      # Örnek demo senaryosu ve boş teklif üretici
@@ -46,7 +51,8 @@ incoterms-landed-cost/
 │   │   └── trade.ts               # Tüm domain tipleri ve sözleşmeler
 │   └── __tests__/
 │       ├── trade-calculator.test.ts  # Vitest hesaplama motoru birim testleri
-│       ├── pdf-generator.test.ts     # Vitest PDF çıktı & mutabakat testleri
+│       ├── pdf-generator.test.ts     # Vitest Proforma PDF çıktı & mutabakat testleri
+│       ├── trade-documents.test.ts   # Vitest Commercial Invoice & Packing List testleri
 │       ├── storage.test.ts           # Vitest localStorage doğrulama & kota testleri
 │       └── fx-rates.test.ts          # Vitest TCMB/Frankfurter kur & API testleri
 ├── ARCHITECTURE.md

@@ -9,6 +9,7 @@ import type {
   LiveFxRatesSnapshot,
   LogisticsCosts,
   MoneyAmount,
+  PackageType,
   ProductLineItem,
   ProductUnit,
   ProfitMode,
@@ -33,6 +34,14 @@ const VALID_PRODUCT_UNITS: ReadonlySet<string> = new Set<ProductUnit>([
   'box',
   'meter',
   'pallet',
+]);
+const VALID_PACKAGE_TYPES: ReadonlySet<string> = new Set<PackageType>([
+  'carton',
+  'pallet',
+  'crate',
+  'drum',
+  'bag',
+  'roll',
 ]);
 const VALID_TRANSPORT_MODES: ReadonlySet<string> = new Set<TransportMode>([
   'sea',
@@ -142,6 +151,10 @@ function isValidProductUnit(value: unknown): value is ProductUnit {
   return typeof value === 'string' && VALID_PRODUCT_UNITS.has(value);
 }
 
+function isValidPackageType(value: unknown): value is PackageType {
+  return typeof value === 'string' && VALID_PACKAGE_TYPES.has(value);
+}
+
 function isValidTransportMode(value: unknown): value is TransportMode {
   return typeof value === 'string' && VALID_TRANSPORT_MODES.has(value);
 }
@@ -171,7 +184,15 @@ function isValidProductLineItem(value: unknown): value is ProductLineItem {
     isValidMoneyAmount(value.unitCost) &&
     isFiniteNumber(value.unitNetWeightKg) &&
     isFiniteNumber(value.unitGrossWeightKg) &&
-    isFiniteNumber(value.totalCbm)
+    isFiniteNumber(value.totalCbm) &&
+    (value.packageCount === undefined ||
+      (isFiniteNumber(value.packageCount) && value.packageCount >= 0)) &&
+    (value.packageType === undefined ||
+      isValidPackageType(value.packageType)) &&
+    (value.packageDimensionsCm === undefined ||
+      typeof value.packageDimensionsCm === 'string') &&
+    (value.shippingMarks === undefined ||
+      typeof value.shippingMarks === 'string')
   );
 }
 
@@ -305,7 +326,16 @@ function isValidCommercialTerms(value: unknown): value is CommercialTerms {
   ];
   return (
     requiredStringKeys.every((key) => typeof value[key] === 'string') &&
-    (value.notes === undefined || typeof value.notes === 'string')
+    (value.notes === undefined || typeof value.notes === 'string') &&
+    (value.invoiceNo === undefined || typeof value.invoiceNo === 'string') &&
+    (value.invoiceDate === undefined ||
+      typeof value.invoiceDate === 'string') &&
+    (value.packingListNo === undefined ||
+      typeof value.packingListNo === 'string') &&
+    (value.originDeclaration === undefined ||
+      typeof value.originDeclaration === 'string') &&
+    (value.paymentDeclaration === undefined ||
+      typeof value.paymentDeclaration === 'string')
   );
 }
 
