@@ -1,13 +1,56 @@
-import type { ExporterProfile, Quote } from '@/types/trade';
+import type {
+  CommercialTerms,
+  ConsigneeProfile,
+  Currency,
+  CurrencySettings,
+  ExporterProfile,
+  LogisticsCosts,
+  MoneyAmount,
+  ProductLineItem,
+  ProductUnit,
+  ProfitMode,
+  Quote,
+  TransportMode,
+} from '@/types/trade';
 
 export const SAVED_QUOTES_STORAGE_KEY = 'incoterms_saved_quotes_v1';
 export const EXPORTER_PROFILE_STORAGE_KEY = 'incoterms_exporter_profile_v1';
 
+const VALID_CURRENCIES: ReadonlySet<string> = new Set<Currency>([
+  'TRY',
+  'USD',
+  'EUR',
+  'GBP',
+]);
+const VALID_PRODUCT_UNITS: ReadonlySet<string> = new Set<ProductUnit>([
+  'pcs',
+  'kg',
+  'set',
+  'box',
+  'meter',
+  'pallet',
+]);
+const VALID_TRANSPORT_MODES: ReadonlySet<string> = new Set<TransportMode>([
+  'sea',
+  'air',
+  'road',
+]);
+const VALID_PROFIT_MODES: ReadonlySet<string> = new Set<ProfitMode>([
+  'margin',
+  'markup',
+]);
+
 export interface QuoteRepository {
   loadAll(): Quote[];
   save(quote: Quote): Quote[];
-  duplicate(id: string): { quotes: Quote[]; duplicated: Quote | null };
+  saveWithStatus(quote: Quote): { quotes: Quote[]; saved: boolean };
+  duplicate(id: string): {
+    quotes: Quote[];
+    duplicated: Quote | null;
+    saved: boolean;
+  };
   remove(id: string): Quote[];
+  removeWithStatus(id: string): { quotes: Quote[]; saved: boolean };
   loadExporterProfile(): ExporterProfile | null;
   saveExporterProfile(profile: ExporterProfile): boolean;
 }
@@ -72,6 +115,88 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isValidCurrency(value: unknown): value is Currency {
+  return typeof value === 'string' && VALID_CURRENCIES.has(value);
+}
+
+function isValidProductUnit(value: unknown): value is ProductUnit {
+  return typeof value === 'string' && VALID_PRODUCT_UNITS.has(value);
+}
+
+function isValidTransportMode(value: unknown): value is TransportMode {
+  return typeof value === 'string' && VALID_TRANSPORT_MODES.has(value);
+}
+
+function isValidProfitMode(value: unknown): value is ProfitMode {
+  return typeof value === 'string' && VALID_PROFIT_MODES.has(value);
+}
+
+function isValidMoneyAmount(value: unknown): value is MoneyAmount {
+  return (
+    isRecord(value) &&
+    isFiniteNumber(value.amount) &&
+    isValidCurrency(value.currency)
+  );
+}
+
+function isValidProductLineItem(value: unknown): value is ProductLineItem {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.hsCode === 'string' &&
+    isFiniteNumber(value.quantity) &&
+    isValidProductUnit(value.unit) &&
+    isValidMoneyAmount(value.unitCost) &&
+    isFiniteNumber(value.unitNetWeightKg) &&
+    isFiniteNumber(value.unitGrossWeightKg) &&
+    isFiniteNumber(value.totalCbm)
+  );
+}
+
+function isValidLogistics(value: unknown): value is LogisticsCosts {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const moneyKeys: (keyof LogisticsCosts)[] = [
+    'exportPackaging',
+    'inlandFreightOrigin',
+    'exportCustoms',
+    'originTHC',
+    'mainFreight',
+    'destTHC',
+    'demurrageBuffer',
+    'importCustoms',
+    'inlandFreightDest',
+  ];
+  return (
+    moneyKeys.every((key) => isValidMoneyAmount(value[key])) &&
+    isValidTransportMode(value.transportMode) &&
+    isFiniteNumber(value.insuranceRatePct) &&
+    isFiniteNumber(value.customsDutyPct) &&
+    isFiniteNumber(value.importVatPct)
+  );
+}
+
+function isValidCurrencySettings(value: unknown): value is CurrencySettings {
+  if (!isRecord(value) || !isRecord(value.ratesToUsd)) {
+    return false;
+  }
+  const rateKeys: Currency[] = ['TRY', 'USD', 'EUR', 'GBP'];
+  const ratesToUsd = value.ratesToUsd;
+  return (
+    isValidCurrency(value.quoteCurrency) &&
+    isFiniteNumber(value.fxRiskBufferPct) &&
+    rateKeys.every((key) => isFiniteNumber(ratesToUsd[key]))
+  );
+}
+
 function isValidExporterProfile(value: unknown): value is ExporterProfile {
   if (!isRecord(value)) {
     return false;
@@ -90,7 +215,47 @@ function isValidExporterProfile(value: unknown): value is ExporterProfile {
     'swiftBic',
     'accountHolder',
   ];
+  return (
+    requiredStringKeys.every((key) => typeof value[key] === 'string') &&
+    (value.logoDataUrl === undefined || typeof value.logoDataUrl === 'string')
+  );
+}
+
+function isValidConsigneeProfile(value: unknown): value is ConsigneeProfile {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const requiredStringKeys: (keyof ConsigneeProfile)[] = [
+    'companyName',
+    'address',
+    'city',
+    'country',
+    'taxId',
+    'contactName',
+    'email',
+    'phone',
+  ];
   return requiredStringKeys.every((key) => typeof value[key] === 'string');
+}
+
+function isValidCommercialTerms(value: unknown): value is CommercialTerms {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const requiredStringKeys: (keyof CommercialTerms)[] = [
+    'proformaNo',
+    'issueDate',
+    'validityDate',
+    'portOfLoading',
+    'portOfDischarge',
+    'countryOfOrigin',
+    'paymentTerms',
+    'leadTime',
+  ];
+  return (
+    requiredStringKeys.every((key) => typeof value[key] === 'string') &&
+    (value.notes === undefined || typeof value.notes === 'string')
+  );
 }
 
 function isValidQuoteEntry(value: unknown): value is Quote {
@@ -100,12 +265,17 @@ function isValidQuoteEntry(value: unknown): value is Quote {
   return (
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
+    typeof value.createdAt === 'string' &&
+    typeof value.updatedAt === 'string' &&
     Array.isArray(value.products) &&
-    isRecord(value.logistics) &&
-    isRecord(value.currency) &&
-    isRecord(value.exporter) &&
-    isRecord(value.consignee) &&
-    isRecord(value.terms)
+    value.products.every(isValidProductLineItem) &&
+    isValidLogistics(value.logistics) &&
+    isValidCurrencySettings(value.currency) &&
+    isValidProfitMode(value.profitMode) &&
+    isFiniteNumber(value.profitRatePct) &&
+    isValidExporterProfile(value.exporter) &&
+    isValidConsigneeProfile(value.consignee) &&
+    isValidCommercialTerms(value.terms)
   );
 }
 
@@ -142,11 +312,12 @@ export function saveQuoteToStorage(quote: Quote): Quote[] {
 export function duplicateQuoteInStorage(id: string): {
   quotes: Quote[];
   duplicated: Quote | null;
+  saved: boolean;
 } {
   const current = loadSavedQuotes();
   const source = current.find((item) => item.id === id);
   if (!source) {
-    return { quotes: current, duplicated: null };
+    return { quotes: current, duplicated: null, saved: false };
   }
 
   const nowIso = new Date().toISOString();
@@ -164,15 +335,26 @@ export function duplicateQuoteInStorage(id: string): {
   };
 
   const next = [duplicated, ...current];
-  writeJson(SAVED_QUOTES_STORAGE_KEY, next);
-  return { quotes: next, duplicated };
+  const saved = writeJson(SAVED_QUOTES_STORAGE_KEY, next);
+  return {
+    quotes: saved ? next : current,
+    duplicated: saved ? duplicated : null,
+    saved,
+  };
+}
+
+export function deleteQuoteWithStatus(id: string): {
+  quotes: Quote[];
+  saved: boolean;
+} {
+  const current = loadSavedQuotes();
+  const next = current.filter((item) => item.id !== id);
+  const saved = writeJson(SAVED_QUOTES_STORAGE_KEY, next);
+  return { quotes: saved ? next : current, saved };
 }
 
 export function deleteQuoteFromStorage(id: string): Quote[] {
-  const current = loadSavedQuotes();
-  const next = current.filter((item) => item.id !== id);
-  writeJson(SAVED_QUOTES_STORAGE_KEY, next);
-  return next;
+  return deleteQuoteWithStatus(id).quotes;
 }
 
 export function loadExporterProfile(): ExporterProfile | null {
@@ -190,8 +372,10 @@ export function saveExporterProfile(profile: ExporterProfile): boolean {
 export const localStorageQuoteRepository: QuoteRepository = {
   loadAll: loadSavedQuotes,
   save: saveQuoteToStorage,
+  saveWithStatus: saveQuoteWithStatus,
   duplicate: duplicateQuoteInStorage,
   remove: deleteQuoteFromStorage,
+  removeWithStatus: deleteQuoteWithStatus,
   loadExporterProfile,
   saveExporterProfile,
 };
