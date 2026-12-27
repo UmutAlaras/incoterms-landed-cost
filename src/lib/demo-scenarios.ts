@@ -31,6 +31,10 @@ export function createDemoQuote(): Quote {
         unitNetWeightKg: 1.8,
         unitGrossWeightKg: 2.05,
         totalCbm: 3.2,
+        packageCount: 4,
+        packageType: 'crate',
+        packageDimensionsCm: '120x80x85',
+        shippingMarks: 'AHS-HAM #1-4',
       },
       {
         id: 'sku-conveyor-felt',
@@ -42,6 +46,10 @@ export function createDemoQuote(): Quote {
         unitNetWeightKg: 3.2,
         unitGrossWeightKg: 3.6,
         totalCbm: 4.8,
+        packageCount: 6,
+        packageType: 'pallet',
+        packageDimensionsCm: '120x100x80',
+        shippingMarks: 'AHS-HAM #5-10',
       },
       {
         id: 'sku-hydraulic-fitting',
@@ -53,6 +61,10 @@ export function createDemoQuote(): Quote {
         unitNetWeightKg: 0.65,
         unitGrossWeightKg: 0.78,
         totalCbm: 1.9,
+        packageCount: 15,
+        packageType: 'carton',
+        packageDimensionsCm: '60x40x52',
+        shippingMarks: 'AHS-HAM #11-25',
       },
     ],
     logistics: {
@@ -112,6 +124,12 @@ export function createDemoQuote(): Quote {
       leadTime: '21 Days after Deposit',
       notes:
         'Packed in ISPM-15 heat-treated export crates. Prices calculated per Incoterms 2020.',
+      invoiceNo: 'CI-2026-0142',
+      packingListNo: 'PL-2026-0142',
+      originDeclaration:
+        'We hereby certify that the goods described in this Commercial Invoice are manufactured in Turkey (TR) and qualify for A.TR movement certificate.',
+      paymentDeclaration:
+        'Payment terms: 30% Advance T/T, 70% Against Copy of B/L. Title to goods remains with the Seller until full payment is received.',
     },
   };
 }
