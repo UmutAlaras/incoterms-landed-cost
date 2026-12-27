@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Quote } from '@/types/trade';
+import { formatRevisionLabel } from '@/lib/quote-diff';
 
 export interface SavedQuotesDrawerProps {
   isOpen: boolean;
@@ -186,10 +187,13 @@ export function SavedQuotesDrawer({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <h3 className="truncate text-sm font-bold text-slate-900">
                             {item.name || 'İsimsiz Teklif'}
                           </h3>
+                          <span className="shrink-0 rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            {formatRevisionLabel(item)}
+                          </span>
                           {isActive && (
                             <span className="shrink-0 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue-800">
                               Açık
@@ -199,6 +203,11 @@ export function SavedQuotesDrawer({
                         <p className="mt-0.5 truncate text-xs text-slate-500">
                           {item.consignee.companyName || 'Alıcı belirtilmemiş'}
                         </p>
+                        {item.changeNote && (
+                          <p className="mt-1 truncate text-[11px] italic text-slate-600">
+                            {item.changeNote}
+                          </p>
+                        )}
                       </div>
 
                       <span className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700">
