@@ -1,7 +1,13 @@
 import type { jsPDF } from 'jspdf';
 import autoTable, { type RowInput } from 'jspdf-autotable';
-import type { Incoterm, Quote, QuoteCalculationResult } from '@/types/trade';
-import { UNIT_LABELS, formatNumber, getIncotermLocation } from '../format';
+import type {
+  Incoterm,
+  PdfLanguage,
+  Quote,
+  QuoteCalculationResult,
+} from '@/types/trade';
+import { formatNumber, getIncotermLocation } from '../format';
+import { loadUnicodePdfFonts } from './fonts';
 import {
   COLOR_ACCENT,
   COLOR_BORDER,
@@ -16,10 +22,9 @@ import {
   FOOTER_BLOCK_MIN_HEIGHT,
   MARGIN_LEFT,
   MARGIN_RIGHT,
-  PACKAGE_TYPE_LABELS,
-  TRANSPORT_MODE_LABELS,
-  cleanField,
+  cleanCtxField,
   createA4PdfDoc,
+  createRenderContext,
   deriveDocumentNo,
   drawCommercialTermsBox,
   drawHeader,
@@ -29,10 +34,12 @@ import {
   drawSectionBar,
   drawSignatureBox,
   ensureSpace,
+  formatPdfText,
   getLastTableFinalY,
   safeFilenamePart,
   safeNumber,
-  sanitizePdfText,
+  setPdfFont,
+  type PdfRenderOptions,
 } from './shared';
 
 interface HsSummaryEntry {
@@ -44,50 +51,47 @@ interface HsSummaryEntry {
   totalCbm: number;
 }
 
-/**
- * Builds an English Packing List PDF containing package breakdowns, shipping marks,
- * dimensions, net/gross weights, CBM, and HS Code summary (no commercial prices).
- */
 export function buildPackingListPdfDoc(
   quote: Quote,
   result: QuoteCalculationResult,
   incoterm: Incoterm,
+  options?: PdfRenderOptions,
 ): jsPDF {
   const doc = createA4PdfDoc();
+  const ctx = createRenderContext(doc, options);
+  const t = ctx.t;
 
   const packingListNo =
     quote.terms.packingListNo?.trim() ||
     deriveDocumentNo(quote.terms.proformaNo, 'packing-list');
   const docDate = quote.terms.invoiceDate?.trim() || quote.terms.issueDate;
   const refNo = quote.terms.invoiceNo?.trim() || quote.terms.proformaNo;
-  const location = sanitizePdfText(getIncotermLocation(quote, incoterm)).trim();
+  const location = getIncotermLocation(quote, incoterm).trim();
   const incotermLabel = location ? `${incoterm} ${location}` : incoterm;
 
-  let cursorY = drawHeader(doc, quote, {
-    title: 'PACKING LIST',
-    subtitle: 'Shipment Weight, Volume & Package Breakdown',
+  let cursorY = drawHeader(doc, ctx, quote, {
+    title: t.packingListTitle,
+    subtitle: t.packingListSubtitle,
     metaRows: [
-      { label: 'Packing List No', value: cleanField(packingListNo, '-') },
-      { label: 'Date', value: cleanField(docDate, '-') },
-      { label: 'Invoice / PI Ref.', value: cleanField(refNo, '-') },
-      { label: 'Selected Incoterm', value: incotermLabel, accent: true },
+      { label: t.packingListNo, value: cleanCtxField(ctx, packingListNo, '-') },
+      { label: t.date, value: cleanCtxField(ctx, docDate, '-') },
+      { label: t.invoicePiRef, value: cleanCtxField(ctx, refNo, '-') },
+      { label: t.selectedIncoterm, value: incotermLabel, accent: true },
     ],
   });
-  cursorY = drawPartiesSection(doc, quote, cursorY);
-  cursorY = drawCommercialTermsBox(doc, quote, result, incoterm, cursorY);
+  cursorY = drawPartiesSection(doc, ctx, quote, cursorY);
+  cursorY = drawCommercialTermsBox(doc, ctx, quote, result, incoterm, cursorY);
 
   const calcById = new Map(result.lineItems.map((item) => [item.id, item]));
   let totalPackages = 0;
   const hsMap = new Map<string, HsSummaryEntry>();
 
-  const bodyRows: RowInput[] =
+  const ltrBodyRows: string[][] =
     quote.products.length > 0
       ? quote.products.map((product, idx) => {
           const calc = calcById.get(product.id);
           const qty = safeNumber(calc?.quantity ?? product.quantity);
-          const unitLabel = sanitizePdfText(
-            UNIT_LABELS[product.unit] ?? product.unit,
-          );
+          const unitLabel = t.units[product.unit] ?? product.unit;
           const netKg = safeNumber(
             calc?.netWeightKg ?? qty * safeNumber(product.unitNetWeightKg),
           );
@@ -107,18 +111,15 @@ export function buildPackingListPdfDoc(
           const pkgLabel =
             pkgCount > 0
               ? `${pkgCount} ${
-                  product.packageType
-                    ? PACKAGE_TYPE_LABELS[product.packageType] ?? 'Pkg'
-                    : 'Pkg'
+                  product.packageType ? t.packages[product.packageType] ?? 'Pkg' : 'Pkg'
                 }`
               : '-';
 
-          const marks = sanitizePdfText(product.shippingMarks ?? '').trim();
-          const desc = marks
-            ? `${cleanField(product.name, `Item ${idx + 1}`)}\nMarks: ${marks}`
-            : cleanField(product.name, `Item ${idx + 1}`);
+          const marks = cleanCtxField(ctx, product.shippingMarks, '');
+          const name = cleanCtxField(ctx, product.name, `Item ${idx + 1}`);
+          const desc = marks ? `${name}\n${t.marksPrefix}: ${marks}` : name;
 
-          const hsKey = cleanField(product.hsCode, 'Unspecified');
+          const hsKey = cleanCtxField(ctx, product.hsCode, 'Unspecified');
           const existing = hsMap.get(hsKey);
           if (existing) {
             existing.skuCount += 1;
@@ -139,11 +140,15 @@ export function buildPackingListPdfDoc(
 
           return [
             String(idx + 1),
-            desc,
-            cleanField(product.hsCode, '-'),
-            `${formatNumber(qty, Number.isInteger(qty) ? 0 : 2)} ${unitLabel}`,
-            pkgLabel,
-            cleanField(product.packageDimensionsCm, '-'),
+            formatPdfText(doc, ctx, desc),
+            formatPdfText(doc, ctx, cleanCtxField(ctx, product.hsCode, '-')),
+            formatPdfText(
+              doc,
+              ctx,
+              `${formatNumber(qty, Number.isInteger(qty) ? 0 : 2)} ${unitLabel}`,
+            ),
+            formatPdfText(doc, ctx, pkgLabel),
+            formatPdfText(doc, ctx, cleanCtxField(ctx, product.packageDimensionsCm, '-')),
             formatNumber(netKg, 2),
             formatNumber(grossKg, 2),
             formatNumber(cbm, 3),
@@ -152,7 +157,7 @@ export function buildPackingListPdfDoc(
       : [
           [
             '-',
-            'No product line items specified',
+            formatPdfText(doc, ctx, t.noLineItems),
             '-',
             '0',
             '-',
@@ -168,52 +173,73 @@ export function buildPackingListPdfDoc(
   const totalGrossKg = safeNumber(result.totals.totalGrossWeightKg);
   const totalCbm = safeNumber(result.totals.totalCbm);
 
+  const ltrHeaders = [
+    t.plItem,
+    t.plDescriptionMarks,
+    t.hsCode,
+    t.quantity,
+    t.plPackages,
+    t.plDimsCm,
+    t.plNetKg,
+    t.plGrossKg,
+    t.plCbm,
+  ].map((h) => formatPdfText(doc, ctx, h));
+
+  const headRow = ctx.isRtl ? [...ltrHeaders].reverse() : ltrHeaders;
+  const bodyRows: RowInput[] = ctx.isRtl
+    ? ltrBodyRows.map((r) => [...r].reverse())
+    : ltrBodyRows;
+
+  const footRow: RowInput = ctx.isRtl
+    ? [
+        { content: formatNumber(totalCbm, 3), styles: { halign: 'left', fontStyle: 'bold' } },
+        { content: formatNumber(totalGrossKg, 2), styles: { halign: 'left', fontStyle: 'bold' } },
+        { content: formatNumber(totalNetKg, 2), styles: { halign: 'left', fontStyle: 'bold' } },
+        { content: '-', styles: { halign: 'center' } },
+        { content: totalPackages > 0 ? String(totalPackages) : '-', styles: { halign: 'center', fontStyle: 'bold' } },
+        { content: formatNumber(totalUnits, Number.isInteger(totalUnits) ? 0 : 2), styles: { halign: 'left', fontStyle: 'bold' } },
+        { content: formatPdfText(doc, ctx, t.plTotal), colSpan: 3, styles: { halign: 'left', fontStyle: 'bold' } },
+      ]
+    : [
+        { content: formatPdfText(doc, ctx, t.plTotal), colSpan: 3, styles: { halign: 'right', fontStyle: 'bold' } },
+        { content: formatNumber(totalUnits, Number.isInteger(totalUnits) ? 0 : 2), styles: { halign: 'right', fontStyle: 'bold' } },
+        { content: totalPackages > 0 ? String(totalPackages) : '-', styles: { halign: 'center', fontStyle: 'bold' } },
+        { content: '-', styles: { halign: 'center' } },
+        { content: formatNumber(totalNetKg, 2), styles: { halign: 'right', fontStyle: 'bold' } },
+        { content: formatNumber(totalGrossKg, 2), styles: { halign: 'right', fontStyle: 'bold' } },
+        { content: formatNumber(totalCbm, 3), styles: { halign: 'right', fontStyle: 'bold' } },
+      ];
+
+  const colStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' | 'right' }> =
+    ctx.isRtl
+      ? {
+          0: { cellWidth: 14, halign: 'left' },
+          1: { cellWidth: 14, halign: 'left' },
+          2: { cellWidth: 14, halign: 'left' },
+          3: { cellWidth: 18, halign: 'center' },
+          4: { cellWidth: 22, halign: 'center' },
+          5: { cellWidth: 18, halign: 'left' },
+          6: { cellWidth: 24, halign: 'right' },
+          7: { cellWidth: 48, halign: 'right' },
+          8: { cellWidth: 10, halign: 'center' },
+        }
+      : {
+          0: { cellWidth: 10, halign: 'center' },
+          1: { cellWidth: 48, halign: 'left' },
+          2: { cellWidth: 24, halign: 'left' },
+          3: { cellWidth: 18, halign: 'right' },
+          4: { cellWidth: 22, halign: 'center' },
+          5: { cellWidth: 18, halign: 'center' },
+          6: { cellWidth: 14, halign: 'right' },
+          7: { cellWidth: 14, halign: 'right' },
+          8: { cellWidth: 14, halign: 'right' },
+        };
+
   autoTable(doc, {
     startY: cursorY,
-    head: [
-      [
-        'Item',
-        'Description & Marks',
-        'HS Code',
-        'Quantity',
-        'Packages',
-        'Dims (cm)',
-        'Net (kg)',
-        'Gross (kg)',
-        'CBM',
-      ],
-    ],
+    head: [headRow],
     body: bodyRows,
-    foot: [
-      [
-        {
-          content: 'TOTAL',
-          colSpan: 3,
-          styles: { halign: 'right', fontStyle: 'bold' },
-        },
-        {
-          content: formatNumber(totalUnits, Number.isInteger(totalUnits) ? 0 : 2),
-          styles: { halign: 'right', fontStyle: 'bold' },
-        },
-        {
-          content: totalPackages > 0 ? String(totalPackages) : '-',
-          styles: { halign: 'center', fontStyle: 'bold' },
-        },
-        { content: '-', styles: { halign: 'center' } },
-        {
-          content: formatNumber(totalNetKg, 2),
-          styles: { halign: 'right', fontStyle: 'bold' },
-        },
-        {
-          content: formatNumber(totalGrossKg, 2),
-          styles: { halign: 'right', fontStyle: 'bold' },
-        },
-        {
-          content: formatNumber(totalCbm, 3),
-          styles: { halign: 'right', fontStyle: 'bold' },
-        },
-      ],
-    ],
+    foot: [footRow],
     theme: 'grid',
     showHead: 'everyPage',
     showFoot: 'lastPage',
@@ -225,8 +251,8 @@ export function buildPackingListPdfDoc(
       bottom: 20,
     },
     styles: {
-      font: 'helvetica',
-      fontSize: 7.2,
+      font: ctx.fontFamily,
+      fontSize: 7.1,
       textColor: COLOR_TEXT,
       cellPadding: { top: 2.2, right: 1.8, bottom: 2.2, left: 1.8 },
       lineColor: COLOR_RULE,
@@ -235,43 +261,42 @@ export function buildPackingListPdfDoc(
       valign: 'middle',
     },
     headStyles: {
+      font: ctx.fontFamily,
       fillColor: COLOR_NAVY,
       textColor: COLOR_WHITE,
       fontStyle: 'bold',
-      fontSize: 7.1,
+      fontSize: 7,
       cellPadding: { top: 2.6, right: 1.8, bottom: 2.6, left: 1.8 },
     },
     alternateRowStyles: {
       fillColor: COLOR_SURFACE,
     },
     footStyles: {
+      font: ctx.fontFamily,
       fillColor: COLOR_SUBTOTAL_BG,
       textColor: COLOR_NAVY,
       fontStyle: 'bold',
-      fontSize: 7.4,
+      fontSize: 7.3,
       lineColor: COLOR_BORDER,
       lineWidth: 0.25,
     },
-    columnStyles: {
-      0: { cellWidth: 10, halign: 'center' },
-      1: { cellWidth: 48, halign: 'left' },
-      2: { cellWidth: 24, halign: 'left' },
-      3: { cellWidth: 18, halign: 'right' },
-      4: { cellWidth: 22, halign: 'center' },
-      5: { cellWidth: 18, halign: 'center' },
-      6: { cellWidth: 14, halign: 'right' },
-      7: { cellWidth: 14, halign: 'right' },
-      8: { cellWidth: 14, halign: 'right' },
-    },
+    columnStyles: colStyles,
   });
 
   cursorY = getLastTableFinalY(doc, cursorY) + 5;
 
-  // HS Code Summary Table
   if (hsMap.size > 0) {
     const hsEntries = Array.from(hsMap.values());
-    const hsRows: RowInput[] = hsEntries.map((entry) => [
-      entry.hsCode,
+    const ltrHsHeaders = [
+      t.hsSummaryTitle,
+      t.hsSkus,
+      t.hsPackages,
+      t.hsNetWeight,
+      t.hsGrossWeight,
+      t.hsVolume,
+    ].map((h) => formatPdfText(doc, ctx, h));
+    const ltrHsRows = hsEntries.map((entry) => [
+      formatPdfText(doc, ctx, entry.hsCode),
       String(entry.skuCount),
       entry.packages > 0 ? String(entry.packages) : '-',
       `${formatNumber(entry.netWeightKg, 2)} kg`,
@@ -280,7 +305,7 @@ export function buildPackingListPdfDoc(
     ]);
 
     autoTable(doc, {
-      startY: ensureSpace(doc, cursorY, 20 + hsRows.length * 6),
+      startY: ensureSpace(doc, cursorY, 20 + ltrHsRows.length * 6),
       margin: {
         left: MARGIN_LEFT,
         right: MARGIN_RIGHT,
@@ -288,112 +313,129 @@ export function buildPackingListPdfDoc(
         bottom: 20,
       },
       tableWidth: CONTENT_WIDTH,
-      head: [
-        [
-          'HS CODE SUMMARY',
-          'SKUs',
-          'Packages',
-          'Net Weight',
-          'Gross Weight',
-          'Volume',
-        ],
-      ],
-      body: hsRows,
+      head: [ctx.isRtl ? [...ltrHsHeaders].reverse() : ltrHsHeaders],
+      body: ctx.isRtl ? ltrHsRows.map((r) => [...r].reverse()) : ltrHsRows,
       theme: 'grid',
       showHead: 'everyPage',
       styles: {
-        font: 'helvetica',
-        fontSize: 7.3,
+        font: ctx.fontFamily,
+        fontSize: 7.2,
         textColor: COLOR_TEXT,
         lineColor: COLOR_RULE,
         lineWidth: 0.2,
         cellPadding: { top: 2, right: 2.2, bottom: 2, left: 2.2 },
       },
       headStyles: {
+        font: ctx.fontFamily,
         fillColor: COLOR_ACCENT,
         textColor: COLOR_WHITE,
         fontStyle: 'bold',
-        fontSize: 7.3,
+        fontSize: 7.2,
       },
       alternateRowStyles: {
         fillColor: COLOR_SURFACE,
       },
-      columnStyles: {
-        0: { cellWidth: 62, halign: 'left' },
-        1: { cellWidth: 18, halign: 'center' },
-        2: { cellWidth: 22, halign: 'center' },
-        3: { cellWidth: 26, halign: 'right' },
-        4: { cellWidth: 28, halign: 'right' },
-        5: { cellWidth: 26, halign: 'right' },
-      },
+      columnStyles: ctx.isRtl
+        ? {
+            0: { cellWidth: 26, halign: 'left' },
+            1: { cellWidth: 28, halign: 'left' },
+            2: { cellWidth: 26, halign: 'left' },
+            3: { cellWidth: 22, halign: 'center' },
+            4: { cellWidth: 18, halign: 'center' },
+            5: { cellWidth: 62, halign: 'right' },
+          }
+        : {
+            0: { cellWidth: 62, halign: 'left' },
+            1: { cellWidth: 18, halign: 'center' },
+            2: { cellWidth: 22, halign: 'center' },
+            3: { cellWidth: 26, halign: 'right' },
+            4: { cellWidth: 28, halign: 'right' },
+            5: { cellWidth: 26, halign: 'right' },
+          },
     });
 
     cursorY = getLastTableFinalY(doc, cursorY) + 5;
   }
 
-  cursorY = drawNotesSection(doc, quote, cursorY);
+  cursorY = drawNotesSection(doc, ctx, quote, cursorY);
 
-  // Bottom 2-column Packing Summary & Signature Block
   const gap = 6;
   const boxW = (CONTENT_WIDTH - gap) / 2;
   const boxH = 44;
   const y = ensureSpace(doc, cursorY, FOOTER_BLOCK_MIN_HEIGHT);
 
+  const sumBoxX = ctx.isRtl ? MARGIN_LEFT + boxW + gap : MARGIN_LEFT;
+  const sigBoxX = ctx.isRtl ? MARGIN_LEFT : MARGIN_LEFT + boxW + gap;
+
   doc.setFillColor(...COLOR_SURFACE);
   doc.setDrawColor(...COLOR_BORDER);
   doc.setLineWidth(0.25);
-  doc.rect(MARGIN_LEFT, y, boxW, boxH, 'FD');
+  doc.rect(sumBoxX, y, boxW, boxH, 'FD');
 
-  drawSectionBar(
-    doc,
-    MARGIN_LEFT,
-    y,
-    boxW,
-    6,
-    'PACKING & SHIPMENT SUMMARY',
-    COLOR_NAVY,
-  );
+  drawSectionBar(doc, ctx, sumBoxX, y, boxW, 6, t.packingSummaryTitle, COLOR_NAVY);
 
   const summaryPairs: Array<[string, string]> = [
-    ['Total SKUs', String(quote.products.length)],
-    ['Total Packages', totalPackages > 0 ? String(totalPackages) : '-'],
-    ['Total Net Weight', `${formatNumber(totalNetKg, 2)} kg`],
-    ['Total Gross Weight', `${formatNumber(totalGrossKg, 2)} kg`],
-    ['Total Volume (CBM)', `${formatNumber(totalCbm, 3)} CBM`],
-    [
-      'Transport Mode',
-      TRANSPORT_MODE_LABELS[quote.logistics.transportMode] ?? 'Sea Freight',
-    ],
+    [t.totalSkus, String(quote.products.length)],
+    [t.totalPackages, totalPackages > 0 ? String(totalPackages) : '-'],
+    [t.totalNetWeight, `${formatNumber(totalNetKg, 2)} kg`],
+    [t.totalGrossWeight, `${formatNumber(totalGrossKg, 2)} kg`],
+    [t.totalVolumeLabel, `${formatNumber(totalCbm, 3)} CBM`],
+    [t.transportMode, t.transportModes[quote.logistics.transportMode] ?? t.transportModes.sea],
   ];
 
   let sumY = y + 11.2;
   for (const [label, value] of summaryPairs) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.2);
+    setPdfFont(doc, ctx, 'normal');
+    doc.setFontSize(7.1);
     doc.setTextColor(...COLOR_LABEL);
-    doc.text(`${label}:`, MARGIN_LEFT + 2.5, sumY);
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.2);
-    doc.setTextColor(...COLOR_NAVY);
-    doc.text(value, MARGIN_LEFT + boxW - 2.5, sumY, { align: 'right' });
+    if (ctx.isRtl) {
+      doc.text(
+        formatPdfText(doc, ctx, `${label}:`),
+        sumBoxX + boxW - 2.5,
+        sumY,
+        { align: 'right' },
+      );
+      setPdfFont(doc, ctx, 'bold');
+      doc.setFontSize(7.1);
+      doc.setTextColor(...COLOR_NAVY);
+      doc.text(formatPdfText(doc, ctx, value), sumBoxX + 2.5, sumY, {
+        align: 'left',
+      });
+    } else {
+      doc.text(formatPdfText(doc, ctx, `${label}:`), sumBoxX + 2.5, sumY);
+      setPdfFont(doc, ctx, 'bold');
+      doc.setFontSize(7.1);
+      doc.setTextColor(...COLOR_NAVY);
+      doc.text(formatPdfText(doc, ctx, value), sumBoxX + boxW - 2.5, sumY, {
+        align: 'right',
+      });
+    }
     sumY += 5.2;
   }
 
-  drawSignatureBox(doc, quote, MARGIN_LEFT + boxW + gap, y, boxW, boxH);
-  drawPageChrome(doc);
+  drawSignatureBox(doc, ctx, quote, sigBoxX, y, boxW, boxH);
+  drawPageChrome(doc, ctx);
 
   return doc;
 }
 
-export function generatePackingListPdf(
+export async function generatePackingListPdf(
   quote: Quote,
   result: QuoteCalculationResult,
   incoterm: Incoterm,
-): void {
-  const doc = buildPackingListPdfDoc(quote, result, incoterm);
+  lang: PdfLanguage = 'en',
+): Promise<void> {
+  const fontData = lang === 'en' ? undefined : await loadUnicodePdfFonts();
+  const doc = buildPackingListPdfDoc(quote, result, incoterm, {
+    lang,
+    fontData,
+  });
   const packingListNo =
     quote.terms.packingListNo?.trim() ||
     deriveDocumentNo(quote.terms.proformaNo, 'packing-list');
-  doc.save(`Packing_List_${safeFilenamePart(packingListNo)}_${incoterm}.pdf`);
+  const langSuffix = lang === 'en' ? '' : `_${lang.toUpperCase()}`;
+  doc.save(
+    `Packing_List_${safeFilenamePart(packingListNo)}_${incoterm}${langSuffix}.pdf`,
+  );
 }

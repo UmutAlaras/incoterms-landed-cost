@@ -1,10 +1,17 @@
 import type { jsPDF } from 'jspdf';
-import type { Incoterm, Quote, QuoteCalculationResult } from '@/types/trade';
+import type {
+  Incoterm,
+  PdfLanguage,
+  Quote,
+  QuoteCalculationResult,
+} from '@/types/trade';
 import { getIncotermLocation } from '../format';
+import { loadUnicodePdfFonts } from './fonts';
 import {
   buildReconciledFinancials,
-  cleanField,
+  cleanCtxField,
   createA4PdfDoc,
+  createRenderContext,
   drawBankAndSignatureBlock,
   drawCommercialTermsBox,
   drawFinancialSummarySection,
@@ -14,42 +21,46 @@ import {
   drawPartiesSection,
   drawProductTable,
   safeFilenamePart,
-  sanitizePdfText,
+  type PdfRenderOptions,
 } from './shared';
 
 /**
- * Builds and returns a corporate-grade English Proforma Invoice jsPDF instance
+ * Builds and returns a corporate-grade localized Proforma Invoice jsPDF instance
  * reconciled to the exact cent with the selected Incoterms® 2020 total.
  */
 export function buildProformaPdfDoc(
   quote: Quote,
   result: QuoteCalculationResult,
   incoterm: Incoterm,
+  options?: PdfRenderOptions,
 ): jsPDF {
   const doc = createA4PdfDoc();
+  const ctx = createRenderContext(doc, options);
   const { rows, exwSubtotal, charges, grandTotal } = buildReconciledFinancials(
     quote,
     result,
     incoterm,
+    ctx,
   );
 
-  const location = sanitizePdfText(getIncotermLocation(quote, incoterm)).trim();
+  const location = getIncotermLocation(quote, incoterm).trim();
   const incotermLabel = location ? `${incoterm} ${location}` : incoterm;
 
-  let cursorY = drawHeader(doc, quote, {
-    title: 'PROFORMA INVOICE',
-    subtitle: 'Commercial Quotation',
+  let cursorY = drawHeader(doc, ctx, quote, {
+    title: ctx.t.proformaTitle,
+    subtitle: ctx.t.proformaSubtitle,
     metaRows: [
-      { label: 'Proforma No', value: cleanField(quote.terms.proformaNo, '-') },
-      { label: 'Date', value: cleanField(quote.terms.issueDate, '-') },
-      { label: 'Validity Date', value: cleanField(quote.terms.validityDate, '-') },
-      { label: 'Selected Incoterm', value: incotermLabel, accent: true },
+      { label: ctx.t.proformaNo, value: cleanCtxField(ctx, quote.terms.proformaNo, '-') },
+      { label: ctx.t.date, value: cleanCtxField(ctx, quote.terms.issueDate, '-') },
+      { label: ctx.t.validityDate, value: cleanCtxField(ctx, quote.terms.validityDate, '-') },
+      { label: ctx.t.selectedIncoterm, value: incotermLabel, accent: true },
     ],
   });
-  cursorY = drawPartiesSection(doc, quote, cursorY);
-  cursorY = drawCommercialTermsBox(doc, quote, result, incoterm, cursorY);
+  cursorY = drawPartiesSection(doc, ctx, quote, cursorY);
+  cursorY = drawCommercialTermsBox(doc, ctx, quote, result, incoterm, cursorY);
   cursorY = drawProductTable(
     doc,
+    ctx,
     rows,
     exwSubtotal,
     result.quoteCurrency,
@@ -57,6 +68,7 @@ export function buildProformaPdfDoc(
   );
   cursorY = drawFinancialSummarySection(
     doc,
+    ctx,
     quote,
     result,
     incoterm,
@@ -65,22 +77,22 @@ export function buildProformaPdfDoc(
     grandTotal,
     cursorY,
   );
-  cursorY = drawNotesSection(doc, quote, cursorY);
-  drawBankAndSignatureBlock(doc, quote, cursorY);
-  drawPageChrome(doc);
+  cursorY = drawNotesSection(doc, ctx, quote, cursorY);
+  drawBankAndSignatureBlock(doc, ctx, quote, cursorY);
+  drawPageChrome(doc, ctx);
 
   return doc;
 }
 
-/**
- * Builds and triggers a browser download of the English Proforma Invoice PDF.
- */
-export function generateProformaPdf(
+export async function generateProformaPdf(
   quote: Quote,
   result: QuoteCalculationResult,
   incoterm: Incoterm,
-): void {
-  const doc = buildProformaPdfDoc(quote, result, incoterm);
+  lang: PdfLanguage = 'en',
+): Promise<void> {
+  const fontData = lang === 'en' ? undefined : await loadUnicodePdfFonts();
+  const doc = buildProformaPdfDoc(quote, result, incoterm, { lang, fontData });
   const safeNo = safeFilenamePart(quote.terms.proformaNo || 'Draft');
-  doc.save(`Proforma_${safeNo}_${incoterm}.pdf`);
+  const langSuffix = lang === 'en' ? '' : `_${lang.toUpperCase()}`;
+  doc.save(`Proforma_${safeNo}_${incoterm}${langSuffix}.pdf`);
 }

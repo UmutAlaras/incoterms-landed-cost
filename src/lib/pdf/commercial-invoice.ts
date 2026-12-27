@@ -1,6 +1,12 @@
 import type { jsPDF } from 'jspdf';
-import type { Incoterm, Quote, QuoteCalculationResult } from '@/types/trade';
+import type {
+  Incoterm,
+  PdfLanguage,
+  Quote,
+  QuoteCalculationResult,
+} from '@/types/trade';
 import { getIncotermLocation } from '../format';
+import { loadUnicodePdfFonts } from './fonts';
 import {
   COLOR_ACCENT,
   COLOR_BORDER,
@@ -10,8 +16,9 @@ import {
   CONTENT_WIDTH,
   MARGIN_LEFT,
   buildReconciledFinancials,
-  cleanField,
+  cleanCtxField,
   createA4PdfDoc,
+  createRenderContext,
   deriveDocumentNo,
   drawBankAndSignatureBlock,
   drawCommercialTermsBox,
@@ -23,28 +30,38 @@ import {
   drawProductTable,
   drawSectionBar,
   ensureSpace,
+  formatPdfText,
   safeFilenamePart,
-  sanitizePdfText,
+  setPdfFont,
+  wrapPdfText,
+  type PdfRenderContext,
+  type PdfRenderOptions,
 } from './shared';
 
 function drawDeclarationsBox(
   doc: jsPDF,
+  ctx: PdfRenderContext,
   quote: Quote,
   startY: number,
 ): number {
+  const t = ctx.t;
   const originText =
-    sanitizePdfText(quote.terms.originDeclaration ?? '').trim() ||
-    `We hereby certify that the goods described in this Commercial Invoice are true, correct, and originate from ${cleanField(quote.terms.countryOfOrigin, 'the stated country of origin')}.`;
+    cleanCtxField(ctx, quote.terms.originDeclaration, '') ||
+    t.defaultOriginDeclaration(
+      cleanCtxField(ctx, quote.terms.countryOfOrigin, 'Turkey'),
+    );
   const paymentText =
-    sanitizePdfText(quote.terms.paymentDeclaration ?? '').trim() ||
-    `Payment terms: ${cleanField(quote.terms.paymentTerms, 'as agreed')}. Goods remain the property of the Seller until paid in full.`;
+    cleanCtxField(ctx, quote.terms.paymentDeclaration, '') ||
+    t.defaultPaymentDeclaration(
+      cleanCtxField(ctx, quote.terms.paymentTerms, '-'),
+    );
 
   const innerW = CONTENT_WIDTH - 6;
   const headerH = 6;
-  doc.setFont('helvetica', 'normal');
+  setPdfFont(doc, ctx, 'normal');
   doc.setFontSize(7.2);
-  const originLines = doc.splitTextToSize(originText, innerW) as string[];
-  const paymentLines = doc.splitTextToSize(paymentText, innerW) as string[];
+  const originLines = wrapPdfText(doc, ctx, originText, innerW);
+  const paymentLines = wrapPdfText(doc, ctx, paymentText, innerW);
 
   const totalH =
     headerH +
@@ -65,78 +82,86 @@ function drawDeclarationsBox(
 
   drawSectionBar(
     doc,
+    ctx,
     MARGIN_LEFT,
     y,
     CONTENT_WIDTH,
     headerH,
-    'DECLARATIONS (ORIGIN & PAYMENT)',
+    t.declarationsTitle,
     COLOR_ACCENT,
   );
 
+  const textX = ctx.isRtl ? MARGIN_LEFT + CONTENT_WIDTH - 3 : MARGIN_LEFT + 3;
+  const align = ctx.isRtl ? 'right' : 'left';
+
   let cursorY = y + headerH + 4;
-  doc.setFont('helvetica', 'bold');
+  setPdfFont(doc, ctx, 'bold');
   doc.setFontSize(7);
   doc.setTextColor(...COLOR_LABEL);
-  doc.text('Origin Declaration:', MARGIN_LEFT + 3, cursorY);
+  doc.text(formatPdfText(doc, ctx, `${t.originDeclaration}:`), textX, cursorY, {
+    align,
+  });
   cursorY += 3.4;
 
-  doc.setFont('helvetica', 'normal');
+  setPdfFont(doc, ctx, 'normal');
   doc.setFontSize(7.2);
   doc.setTextColor(...COLOR_TEXT);
-  doc.text(originLines, MARGIN_LEFT + 3, cursorY);
+  doc.text(originLines, textX, cursorY, { align });
   cursorY += originLines.length * 3.3 + 3.2;
 
-  doc.setFont('helvetica', 'bold');
+  setPdfFont(doc, ctx, 'bold');
   doc.setFontSize(7);
   doc.setTextColor(...COLOR_LABEL);
-  doc.text('Payment Declaration:', MARGIN_LEFT + 3, cursorY);
+  doc.text(formatPdfText(doc, ctx, `${t.paymentDeclaration}:`), textX, cursorY, {
+    align,
+  });
   cursorY += 3.4;
 
-  doc.setFont('helvetica', 'normal');
+  setPdfFont(doc, ctx, 'normal');
   doc.setFontSize(7.2);
   doc.setTextColor(...COLOR_TEXT);
-  doc.text(paymentLines, MARGIN_LEFT + 3, cursorY);
+  doc.text(paymentLines, textX, cursorY, { align });
 
   return y + totalH + 5;
 }
 
-/**
- * Builds an English Commercial Invoice PDF reusing exact reconciled financials
- * from the active Proforma quote and adding origin & payment declarations.
- */
 export function buildCommercialInvoicePdfDoc(
   quote: Quote,
   result: QuoteCalculationResult,
   incoterm: Incoterm,
+  options?: PdfRenderOptions,
 ): jsPDF {
   const doc = createA4PdfDoc();
+  const ctx = createRenderContext(doc, options);
   const { rows, exwSubtotal, charges, grandTotal } = buildReconciledFinancials(
     quote,
     result,
     incoterm,
+    ctx,
   );
 
   const invoiceNo =
     quote.terms.invoiceNo?.trim() ||
     deriveDocumentNo(quote.terms.proformaNo, 'commercial-invoice');
   const invoiceDate = quote.terms.invoiceDate?.trim() || quote.terms.issueDate;
-  const location = sanitizePdfText(getIncotermLocation(quote, incoterm)).trim();
+  const location = getIncotermLocation(quote, incoterm).trim();
   const incotermLabel = location ? `${incoterm} ${location}` : incoterm;
 
-  let cursorY = drawHeader(doc, quote, {
-    title: 'COMMERCIAL INVOICE',
-    subtitle: 'Export Customs & Payment Invoice',
+  let cursorY = drawHeader(doc, ctx, quote, {
+    title: ctx.t.commercialInvoiceTitle,
+    subtitle: ctx.t.commercialInvoiceSubtitle,
     metaRows: [
-      { label: 'Invoice No', value: cleanField(invoiceNo, '-') },
-      { label: 'Invoice Date', value: cleanField(invoiceDate, '-') },
-      { label: 'Proforma Ref.', value: cleanField(quote.terms.proformaNo, '-') },
-      { label: 'Selected Incoterm', value: incotermLabel, accent: true },
+      { label: ctx.t.invoiceNo, value: cleanCtxField(ctx, invoiceNo, '-') },
+      { label: ctx.t.invoiceDate, value: cleanCtxField(ctx, invoiceDate, '-') },
+      { label: ctx.t.proformaRef, value: cleanCtxField(ctx, quote.terms.proformaNo, '-') },
+      { label: ctx.t.selectedIncoterm, value: incotermLabel, accent: true },
     ],
   });
-  cursorY = drawPartiesSection(doc, quote, cursorY);
-  cursorY = drawCommercialTermsBox(doc, quote, result, incoterm, cursorY);
+  cursorY = drawPartiesSection(doc, ctx, quote, cursorY);
+  cursorY = drawCommercialTermsBox(doc, ctx, quote, result, incoterm, cursorY);
   cursorY = drawProductTable(
     doc,
+    ctx,
     rows,
     exwSubtotal,
     result.quoteCurrency,
@@ -144,6 +169,7 @@ export function buildCommercialInvoicePdfDoc(
   );
   cursorY = drawFinancialSummarySection(
     doc,
+    ctx,
     quote,
     result,
     incoterm,
@@ -152,22 +178,30 @@ export function buildCommercialInvoicePdfDoc(
     grandTotal,
     cursorY,
   );
-  cursorY = drawDeclarationsBox(doc, quote, cursorY);
-  cursorY = drawNotesSection(doc, quote, cursorY);
-  drawBankAndSignatureBlock(doc, quote, cursorY);
-  drawPageChrome(doc);
+  cursorY = drawDeclarationsBox(doc, ctx, quote, cursorY);
+  cursorY = drawNotesSection(doc, ctx, quote, cursorY);
+  drawBankAndSignatureBlock(doc, ctx, quote, cursorY);
+  drawPageChrome(doc, ctx);
 
   return doc;
 }
 
-export function generateCommercialInvoicePdf(
+export async function generateCommercialInvoicePdf(
   quote: Quote,
   result: QuoteCalculationResult,
   incoterm: Incoterm,
-): void {
-  const doc = buildCommercialInvoicePdfDoc(quote, result, incoterm);
+  lang: PdfLanguage = 'en',
+): Promise<void> {
+  const fontData = lang === 'en' ? undefined : await loadUnicodePdfFonts();
+  const doc = buildCommercialInvoicePdfDoc(quote, result, incoterm, {
+    lang,
+    fontData,
+  });
   const invoiceNo =
     quote.terms.invoiceNo?.trim() ||
     deriveDocumentNo(quote.terms.proformaNo, 'commercial-invoice');
-  doc.save(`Commercial_Invoice_${safeFilenamePart(invoiceNo)}_${incoterm}.pdf`);
+  const langSuffix = lang === 'en' ? '' : `_${lang.toUpperCase()}`;
+  doc.save(
+    `Commercial_Invoice_${safeFilenamePart(invoiceNo)}_${incoterm}${langSuffix}.pdf`,
+  );
 }
