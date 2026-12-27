@@ -33,19 +33,22 @@ export function CurrencyProfitTab({
   onProfitModeChange,
   onProfitRateChange,
 }: CurrencyProfitTabProps) {
+  const safeRatePct = Number.isFinite(profitRatePct)
+    ? Math.max(profitRatePct, 0)
+    : 0;
+  const isMarginClamped = profitMode === 'margin' && safeRatePct >= 100;
+
   const effectiveMarginExample =
     profitMode === 'margin'
-      ? profitRatePct < 100
-        ? profitRatePct
-        : 99.9
-      : (profitRatePct / (100 + profitRatePct)) * 100;
+      ? isMarginClamped
+        ? 99.9
+        : safeRatePct
+      : (safeRatePct / (100 + safeRatePct)) * 100;
 
   const effectiveMarkupExample =
     profitMode === 'markup'
-      ? profitRatePct
-      : profitRatePct < 100
-        ? (profitRatePct / (100 - profitRatePct)) * 100
-        : (99.9 / (100 - 99.9)) * 100;
+      ? safeRatePct
+      : (effectiveMarginExample / (100 - effectiveMarginExample)) * 100;
 
   return (
     <div className="space-y-4">
@@ -155,12 +158,18 @@ export function CurrencyProfitTab({
                         </span>
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <label
-                              htmlFor={inputId}
-                              className="font-bold text-slate-900"
-                            >
-                              {code}
-                            </label>
+                            {isUsd ? (
+                              <span className="font-bold text-slate-900">
+                                {code}
+                              </span>
+                            ) : (
+                              <label
+                                htmlFor={inputId}
+                                className="font-bold text-slate-900"
+                              >
+                                {code}
+                              </label>
+                            )}
                             {isQuote && (
                               <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
                                 Teklif
@@ -322,7 +331,14 @@ export function CurrencyProfitTab({
                 Formül: Satış = Maliyet ÷ (1 − Marj)
               </p>
               <p className="tabular-nums mt-0.5">
-                %{formatNumber(profitRatePct, 2)} brüt marj, yaklaşık{' '}
+                %{formatNumber(effectiveMarginExample, 2)} brüt marj
+                {isMarginClamped && (
+                  <span className="font-semibold text-amber-700">
+                    {' '}
+                    (maks. %99.90 ile sınırlandırıldı)
+                  </span>
+                )}
+                , yaklaşık{' '}
                 <strong className="text-emerald-700">
                   %{formatNumber(effectiveMarkupExample, 2)}
                 </strong>{' '}
@@ -335,7 +351,7 @@ export function CurrencyProfitTab({
                 Formül: Satış = Maliyet × (1 + Markup)
               </p>
               <p className="tabular-nums mt-0.5">
-                %{formatNumber(profitRatePct, 2)} markup, satış fiyatı üzerinde{' '}
+                %{formatNumber(safeRatePct, 2)} markup, satış fiyatı üzerinde{' '}
                 <strong className="text-emerald-700">
                   %{formatNumber(effectiveMarginExample, 2)}
                 </strong>{' '}

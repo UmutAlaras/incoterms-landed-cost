@@ -560,4 +560,86 @@ describe('buildProformaPdfDoc — edge cases', () => {
       assertNoCorruptTokens(pdf.allText);
     }
   });
+
+  it('displays 4-decimal unit prices when needed for line-total accuracy and keeps exact-cent prices at 2 decimals', () => {
+    const demo = createDemoQuote();
+    const demoResult = calculateQuote(demo);
+    const exwDoc = buildProformaPdfDoc(demo, demoResult, 'EXW');
+    const exwPdf = inspectPdf(exwDoc);
+
+    expect(exwPdf.allText).toContain('EUR 41.2441');
+    expect(exwPdf.allText).toContain('EUR 35.7192');
+    expect(exwPdf.allText).toContain('EUR 11.0554');
+    assertNoCorruptTokens(exwPdf.allText);
+
+    const exactQuote = createEmptyQuote();
+    exactQuote.currency.quoteCurrency = 'EUR';
+    exactQuote.profitMode = 'markup';
+    exactQuote.profitRatePct = 0;
+    exactQuote.products = [
+      {
+        id: 'sku-exact',
+        name: 'Exact Price Item',
+        hsCode: '8481.80.00.00',
+        quantity: 4,
+        unit: 'pcs',
+        unitCost: { amount: 25, currency: 'EUR' },
+        unitNetWeightKg: 1,
+        unitGrossWeightKg: 1,
+        totalCbm: 0.1,
+      },
+    ];
+    const exactResult = calculateQuote(exactQuote);
+    const exactDoc = buildProformaPdfDoc(exactQuote, exactResult, 'EXW');
+    const exactPdf = inspectPdf(exactDoc);
+
+    expect(exactPdf.allText).toContain('EUR 25.00');
+    expect(exactPdf.allText).not.toContain('EUR 25.0000');
+    assertNoCorruptTokens(exactPdf.allText);
+  });
+
+  it('distinguishes mixed-unit and single-unit quantities in the shipment summary card', () => {
+    const demo = createDemoQuote();
+    const demoResult = calculateQuote(demo);
+    const mixedDoc = buildProformaPdfDoc(demo, demoResult, 'CIF');
+    const mixedPdf = inspectPdf(mixedDoc);
+
+    expect(mixedPdf.allText).toContain('Line Items: 3 SKUs');
+    expect(mixedPdf.allText).toContain('(mixed)');
+    assertNoCorruptTokens(mixedPdf.allText);
+
+    const singleUnitQuote = createDemoQuote();
+    singleUnitQuote.products = singleUnitQuote.products.map((item) => ({
+      ...item,
+      unit: 'pcs',
+    }));
+    const singleResult = calculateQuote(singleUnitQuote);
+    const singleDoc = buildProformaPdfDoc(singleUnitQuote, singleResult, 'CIF');
+    const singlePdf = inspectPdf(singleDoc);
+
+    expect(singlePdf.allText).toContain('Total Qty: 1,150 Pcs');
+    expect(singlePdf.allText).toContain('Avg. Price:');
+    expect(singlePdf.allText).not.toContain('(mixed)');
+    assertNoCorruptTokens(singlePdf.allText);
+  });
+
+  it('renders very long bank name, account holder, and IBAN without overflowing or corrupting text', () => {
+    const quote = createDemoQuote();
+    quote.exporter.bankName =
+      'Uluslararasi Ticaret ve Sanayi Kalkinma Bankasi Genel Mudurlugu Dis Islemler Subesi';
+    quote.exporter.accountHolder =
+      'Anadolu Hassas Makine Otomasyon Endustriyel Ekipmanlar ve Tekstil Ithalat Ihracat A.S.';
+    quote.exporter.iban =
+      'TR33 0006 4000 0021 2345 6789 0199 8877 6655 4433 2211';
+
+    const result = calculateQuote(quote);
+    const doc = buildProformaPdfDoc(quote, result, 'DDP');
+    const pdf = inspectPdf(doc);
+
+    expect(pdf.rawHeader.startsWith('%PDF-')).toBe(true);
+    expect(pdf.allText).toContain('SELLER BANK DETAILS');
+    expect(pdf.allText).toContain('AUTHORIZED SIGNATURE & STAMP');
+    expect(pdf.allText).toContain('TR33 0006 4000 0021');
+    assertNoCorruptTokens(pdf.allText);
+  });
 });

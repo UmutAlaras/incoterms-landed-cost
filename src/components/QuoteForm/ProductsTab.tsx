@@ -161,7 +161,7 @@ export function ProductsTab({
                       htmlFor={`${idPrefix}-qty`}
                       className="block text-xs font-semibold text-slate-700"
                     >
-                      Adet
+                      Miktar
                     </label>
                     <NumericInput
                       id={`${idPrefix}-qty`}
@@ -279,10 +279,14 @@ export function ProductsTab({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div>
             <p className="text-[11px] font-medium text-slate-400">
-              Kalem / Adet
+              Kalem / Miktar
             </p>
             <p className="tabular-nums mt-0.5 text-sm font-bold">
-              {products.length} SKU / {formatNumber(totals.totalUnits, 0)}
+              {products.length} SKU /{' '}
+              {formatNumber(
+                totals.totalUnits,
+                Number.isInteger(totals.totalUnits) ? 0 : 2,
+              )}
             </p>
           </div>
           <div>

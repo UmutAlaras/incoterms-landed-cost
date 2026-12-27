@@ -14,6 +14,7 @@ import {
   formatNumber,
   formatPercent,
   getIncotermLocation,
+  getUnitSummary,
 } from './format';
 import { roundCurrency } from './trade-calculator';
 
@@ -124,6 +125,19 @@ function cleanField(value: string | undefined | null, fallback = '-'): string {
 
 function moneyIso(amount: number, currency: Currency): string {
   return sanitizePdfText(formatMoneyIso(safeNumber(amount), currency));
+}
+
+function formatUnitPriceIso(row: ReconciledLineRow, currency: Currency): string {
+  const unitPrice = safeNumber(row.unitPrice);
+  const qty = safeNumber(row.quantity);
+  if (
+    qty > 0 &&
+    Math.abs(roundCurrency(roundCurrency(unitPrice, 2) * qty, 2) - row.totalAmount) >=
+      0.005
+  ) {
+    return sanitizePdfText(formatMoneyIso(unitPrice, currency, 4));
+  }
+  return moneyIso(unitPrice, currency);
 }
 
 function detectImageFormat(dataUrl: string): SupportedImageFormat | null {
@@ -768,7 +782,7 @@ function drawProductTable(
           row.hsCode,
           formatNumber(row.quantity, Number.isInteger(row.quantity) ? 0 : 2),
           row.unit,
-          moneyIso(row.unitPrice, currency),
+          formatUnitPriceIso(row, currency),
           moneyIso(row.totalAmount, currency),
         ])
       : [
@@ -851,11 +865,11 @@ function drawProductTable(
     },
     columnStyles: {
       0: { cellWidth: 12, halign: 'center' },
-      1: { cellWidth: 60, halign: 'left' },
+      1: { cellWidth: 58, halign: 'left' },
       2: { cellWidth: 26, halign: 'left' },
       3: { cellWidth: 18, halign: 'right' },
       4: { cellWidth: 14, halign: 'center' },
-      5: { cellWidth: 24, halign: 'right' },
+      5: { cellWidth: 26, halign: 'right' },
       6: { cellWidth: 28, halign: 'right' },
     },
   });
@@ -879,15 +893,11 @@ function drawFinancialSummarySection(
     ? `GRAND TOTAL (${incoterm} ${location})`
     : `GRAND TOTAL (${incoterm})`;
 
-  // Estimate height so the left card and right summary stay together cleanly
-  const estimatedSummaryH = 7 + (1 + charges.length) * 6.4 + 9 + 11;
-  const y = ensureSpace(doc, startY, estimatedSummaryH);
-
   const leftCardW = 74;
   const summaryW = 102;
   const summaryX = MARGIN_LEFT + CONTENT_WIDTH - summaryW;
 
-  // Left: Compact Incoterms 2020 delivery & shipment summary card
+  // Pre-measure left Incoterms 2020 summary card so EXW cards never collide with page footer
   const breakdown = result.incoterms[incoterm];
   const transportLabel =
     TRANSPORT_MODE_LABELS[quote.logistics.transportMode] ?? 'Sea Freight';
@@ -896,6 +906,10 @@ function drawFinancialSummarySection(
   doc.setFontSize(6.9);
   const riskLines = doc.splitTextToSize(riskNote, leftCardW - 5) as string[];
   const leftCardH = Math.max(30, 20 + riskLines.length * 3.1 + 3);
+
+  // Estimate height so the left card and right summary stay together cleanly
+  const estimatedSummaryH = 7 + (1 + charges.length) * 6.4 + 9 + 11;
+  const y = ensureSpace(doc, startY, Math.max(estimatedSummaryH, leftCardH + 4));
 
   doc.setFillColor(...COLOR_SURFACE);
   doc.setDrawColor(...COLOR_BORDER);
@@ -923,20 +937,34 @@ function drawFinancialSummarySection(
     { align: 'right' },
   );
 
+  const { hasMixedUnits, singleUnit } = getUnitSummary(result.lineItems);
+  const totalUnits = safeNumber(result.totals.totalUnits);
+  const totalUnitsStr = formatNumber(
+    totalUnits,
+    Number.isInteger(totalUnits) ? 0 : 2,
+  );
+
+  let leftQtyText: string;
+  let rightPriceText: string;
+  if (hasMixedUnits) {
+    leftQtyText = `Line Items: ${result.lineItems.length} SKUs`;
+    rightPriceText = `Total Qty: ${totalUnitsStr} (mixed)`;
+  } else if (singleUnit) {
+    const unitLabel = sanitizePdfText(UNIT_LABELS[singleUnit] ?? singleUnit);
+    leftQtyText = `Total Qty: ${totalUnitsStr} ${unitLabel}`;
+    rightPriceText = `Avg. Price: ${moneyIso(breakdown.unitSellingPrice, currency)}/${unitLabel}`;
+  } else {
+    leftQtyText = 'Total Units: 0';
+    rightPriceText = `Unit Price: ${moneyIso(0, currency)}`;
+  }
+
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(...COLOR_MUTED);
-  doc.text(
-    `Total Units: ${formatNumber(safeNumber(result.totals.totalUnits), Number.isInteger(result.totals.totalUnits) ? 0 : 2)}`,
-    MARGIN_LEFT + 2.5,
-    y + 14.3,
-  );
-  doc.text(
-    `Unit Price: ${moneyIso(breakdown.unitSellingPrice, currency)}`,
-    MARGIN_LEFT + leftCardW - 2.5,
-    y + 14.3,
-    { align: 'right' },
-  );
+  doc.text(leftQtyText, MARGIN_LEFT + 2.5, y + 14.3);
+  doc.text(rightPriceText, MARGIN_LEFT + leftCardW - 2.5, y + 14.3, {
+    align: 'right',
+  });
 
   doc.setDrawColor(...COLOR_RULE);
   doc.setLineWidth(0.2);
@@ -1011,8 +1039,8 @@ function drawFinancialSummarySection(
   // Reconciliation disclaimer note below summary
   const noteText =
     incoterm === 'EXW'
-      ? 'Note: All prices reflect EXW commercial basis (incl. export packaging & profit factor) per Incoterms® 2020.'
-      : 'Note: Product unit prices reflect EXW commercial basis (incl. export packaging & profit factor). Delivery, freight, insurance & duties are itemized separately to reconcile exactly with the selected Incoterms® 2020 total.';
+      ? 'Note: All prices reflect EXW commercial basis (incl. export packaging & profit factor) per Incoterms® 2020. Unit prices display up to 4 decimals where required for line-total accuracy.'
+      : 'Note: Product unit prices reflect EXW commercial basis (incl. export packaging & profit factor). Delivery, freight, insurance & duties are itemized separately to reconcile exactly with the selected Incoterms® 2020 total. Unit prices display up to 4 decimals where required for line-total accuracy.';
 
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(6.6);
@@ -1076,12 +1104,37 @@ function drawBankAndSignatureBlock(
   quote: Quote,
   startY: number,
 ): void {
-  const y = ensureSpace(doc, startY, FOOTER_BLOCK_MIN_HEIGHT);
-
   const gap = 6;
   const boxW = (CONTENT_WIDTH - gap) / 2; // 88mm
-  const boxH = 44;
   const headerH = 6;
+  const labelW = 24;
+  const valMaxW = boxW - labelW - 5;
+
+  const bankFields: Array<[string, string]> = [
+    ['Bank Name', cleanField(quote.exporter.bankName, '-')],
+    ['Account Holder', cleanField(quote.exporter.accountHolder || quote.exporter.companyName, '-')],
+    ['IBAN', cleanField(quote.exporter.iban, '-')],
+    ['SWIFT / BIC', cleanField(quote.exporter.swiftBic, '-')],
+  ];
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.3);
+  const measuredBankFields = bankFields.map(([label, value]) => ({
+    label,
+    lines: (doc.splitTextToSize(value, valMaxW) as string[]).slice(0, 2),
+  }));
+
+  const measuredBankH =
+    headerH +
+    4.8 +
+    measuredBankFields.reduce(
+      (sum, field) => sum + field.lines.length * 3.6 + 2.8,
+      0,
+    ) +
+    2;
+  const boxH = Math.max(44, measuredBankH);
+
+  const y = ensureSpace(doc, startY, Math.max(FOOTER_BLOCK_MIN_HEIGHT, boxH + 8));
 
   // Left: Seller Bank Details
   doc.setFillColor(...COLOR_SURFACE);
@@ -1091,29 +1144,18 @@ function drawBankAndSignatureBlock(
 
   drawSectionBar(doc, MARGIN_LEFT, y, boxW, headerH, 'SELLER BANK DETAILS', COLOR_NAVY);
 
-  const bankFields: Array<[string, string]> = [
-    ['Bank Name', cleanField(quote.exporter.bankName, '-')],
-    ['Account Holder', cleanField(quote.exporter.accountHolder || quote.exporter.companyName, '-')],
-    ['IBAN', cleanField(quote.exporter.iban, '-')],
-    ['SWIFT / BIC', cleanField(quote.exporter.swiftBic, '-')],
-  ];
-
   let bankY = y + headerH + 4.8;
-  const labelW = 24;
-  const valMaxW = boxW - labelW - 5;
-
-  for (const [label, value] of bankFields) {
+  for (const field of measuredBankFields) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.3);
     doc.setTextColor(...COLOR_LABEL);
-    doc.text(`${label}:`, MARGIN_LEFT + 2.5, bankY);
+    doc.text(`${field.label}:`, MARGIN_LEFT + 2.5, bankY);
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.3);
     doc.setTextColor(...COLOR_NAVY);
-    const valLines = (doc.splitTextToSize(value, valMaxW) as string[]).slice(0, 2);
-    doc.text(valLines, MARGIN_LEFT + 2.5 + labelW, bankY);
-    bankY += valLines.length * 3.6 + 3.2;
+    doc.text(field.lines, MARGIN_LEFT + 2.5 + labelW, bankY);
+    bankY += field.lines.length * 3.6 + 2.8;
   }
 
   // Right: Authorized Signature & Stamp

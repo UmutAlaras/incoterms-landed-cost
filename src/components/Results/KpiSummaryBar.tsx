@@ -2,7 +2,13 @@
 
 import { Boxes, Container, Scale, TrendingUp } from 'lucide-react';
 import type { Incoterm, QuoteCalculationResult } from '@/types/trade';
-import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import {
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  getUnitSummary,
+  UNIT_LABELS,
+} from '@/lib/format';
 
 export interface KpiSummaryBarProps {
   result: QuoteCalculationResult;
@@ -15,6 +21,8 @@ export function KpiSummaryBar({
 }: KpiSummaryBarProps) {
   const { totals, quoteCurrency } = result;
   const active = result.incoterms[selectedIncoterm];
+  const { hasMixedUnits, singleUnit } = getUnitSummary(result.lineItems);
+  const totalUnitDecimals = Number.isInteger(totals.totalUnits) ? 0 : 2;
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -29,10 +37,17 @@ export function KpiSummaryBar({
           </span>
         </div>
         <p className="tabular-nums mt-2 text-xl font-bold tracking-tight text-slate-900">
-          {formatNumber(totals.totalUnits, 0)}
+          {formatNumber(totals.totalUnits, totalUnitDecimals)}
+          {singleUnit && (
+            <span className="ml-1 text-xs font-semibold text-slate-500">
+              {UNIT_LABELS[singleUnit]}
+            </span>
+          )}
         </p>
         <p className="tabular-nums mt-0.5 text-[11px] font-medium text-slate-500">
-          {result.lineItems.length} farklı ürün kalemi (SKU)
+          {hasMixedUnits
+            ? `${result.lineItems.length} farklı ürün kalemi • karma birim`
+            : `${result.lineItems.length} farklı ürün kalemi (SKU)`}
         </p>
       </div>
 

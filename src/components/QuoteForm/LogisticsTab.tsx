@@ -169,6 +169,14 @@ export function LogisticsTab({
                 );
               })}
             </div>
+            {logistics.transportMode !== 'sea' && (
+              <p className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-[11px] leading-relaxed text-blue-900">
+                Incoterms® 2020 notu: FOB ve CIF yalnızca deniz/iç su yolu
+                taşımacılığı kurallarıdır. Hava/kara sevkiyatlarında bu kademeler
+                maliyet karşılaştırması için referans olarak gösterilir (ICC
+                karşılıkları: FCA ve CIP).
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

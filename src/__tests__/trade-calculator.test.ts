@@ -12,6 +12,7 @@ import {
   formatMoneyIso,
   formatPercent,
   getIncotermLocation,
+  getUnitSummary,
 } from '@/lib/format';
 import type { CurrencySettings, Incoterm, Quote } from '@/types/trade';
 
@@ -328,6 +329,63 @@ describe('format helpers', () => {
     expect(getIncotermLocation(demo, 'EXW')).toBe('İstanbul, Türkiye');
     expect(getIncotermLocation(demo, 'FOB')).toBe('Istanbul Ambarli Port, TR');
     expect(getIncotermLocation(demo, 'CIF')).toBe('Hamburg Port, DE');
-    expect(getIncotermLocation(demo, 'DDP')).toBe('Hamburg Port, DE');
+    expect(getIncotermLocation(demo, 'DDP')).toBe('Hamburg, Germany');
+
+    // DDP falls back to portOfDischarge when consignee city & country are empty
+    const noConsigneeLoc = createDemoQuote();
+    noConsigneeLoc.consignee.city = '   ';
+    noConsigneeLoc.consignee.country = '';
+    expect(getIncotermLocation(noConsigneeLoc, 'DDP')).toBe(
+      'Hamburg Port, DE',
+    );
+  });
+
+  it('summarizes empty, single-unit, mixed-unit, and zero-quantity line items', () => {
+    expect(getUnitSummary([])).toEqual({
+      hasMixedUnits: false,
+      singleUnit: null,
+    });
+
+    expect(
+      getUnitSummary([
+        { unit: 'pcs', quantity: 10 },
+        { unit: 'pcs', quantity: 25 },
+      ]),
+    ).toEqual({
+      hasMixedUnits: false,
+      singleUnit: 'pcs',
+    });
+
+    expect(
+      getUnitSummary([
+        { unit: 'pcs', quantity: 400 },
+        { unit: 'set', quantity: 150 },
+      ]),
+    ).toEqual({
+      hasMixedUnits: true,
+      singleUnit: null,
+    });
+
+    // Zero-quantity items are ignored when positive-quantity items exist
+    expect(
+      getUnitSummary([
+        { unit: 'kg', quantity: 50 },
+        { unit: 'pallet', quantity: 0 },
+      ]),
+    ).toEqual({
+      hasMixedUnits: false,
+      singleUnit: 'kg',
+    });
+
+    // Falls back to all items when every item has zero quantity
+    expect(
+      getUnitSummary([
+        { unit: 'kg', quantity: 0 },
+        { unit: 'box', quantity: 0 },
+      ]),
+    ).toEqual({
+      hasMixedUnits: true,
+      singleUnit: null,
+    });
   });
 });

@@ -111,10 +111,13 @@ export function CostWaterfallChart({ result }: CostWaterfallChartProps) {
 
   const formatYAxis = (value: number): string => {
     if (value >= 1_000_000) {
-      return `${symbol}${(value / 1_000_000).toFixed(1)}M`;
+      return `${symbol}${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+    }
+    if (value >= 10_000) {
+      return `${symbol}${(value / 1_000).toFixed(0)}k`;
     }
     if (value >= 1_000) {
-      return `${symbol}${(value / 1_000).toFixed(0)}k`;
+      return `${symbol}${(value / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
     }
     return `${symbol}${value}`;
   };

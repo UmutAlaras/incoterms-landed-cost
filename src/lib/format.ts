@@ -102,7 +102,27 @@ export function getIncotermLocation(quote: Quote, incoterm: Incoterm): string {
     case 'FOB':
       return quote.terms.portOfLoading.trim();
     case 'CIF':
-    case 'DDP':
       return quote.terms.portOfDischarge.trim();
+    case 'DDP': {
+      const parts = [quote.consignee.city, quote.consignee.country]
+        .map((part) => part.trim())
+        .filter(Boolean);
+      return parts.join(', ') || quote.terms.portOfDischarge.trim();
+    }
   }
+}
+
+export function getUnitSummary(
+  items: ReadonlyArray<{ unit: ProductUnit; quantity: number }>,
+): { hasMixedUnits: boolean; singleUnit: ProductUnit | null } {
+  const positiveItems = items.filter(
+    (item) => Number.isFinite(item.quantity) && item.quantity > 0,
+  );
+  const relevant = positiveItems.length > 0 ? positiveItems : items;
+  const units = new Set<ProductUnit>(relevant.map((item) => item.unit));
+
+  return {
+    hasMixedUnits: units.size > 1,
+    singleUnit: units.size === 1 ? Array.from(units)[0] : null,
+  };
 }

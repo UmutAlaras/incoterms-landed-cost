@@ -18,6 +18,7 @@ incoterms-landed-cost/
 │   │   └── page.tsx               # Ana çalışma alanı (state orkestrasyonu)
 │   ├── components/                # UI bileşen katmanı
 │   │   ├── Header.tsx             # Üst araç çubuğu ve aksiyonlar
+│   │   ├── ConfirmDialog.tsx      # Kaydedilmemiş değişiklik onay penceresi
 │   │   ├── SavedQuotesDrawer.tsx  # Kayıtlı teklif geçmişi çekmecesi
 │   │   ├── QuoteForm/             # Teklif giriş sekmeleri ve sayısal girdi bileşenleri
 │   │   │   ├── QuoteFormPanel.tsx
@@ -41,7 +42,8 @@ incoterms-landed-cost/
 │   │   └── trade.ts               # Tüm domain tipleri ve sözleşmeler
 │   └── __tests__/
 │       ├── trade-calculator.test.ts  # Vitest hesaplama motoru birim testleri
-│       └── pdf-generator.test.ts     # Vitest PDF çıktı & mutabakat testleri
+│       ├── pdf-generator.test.ts     # Vitest PDF çıktı & mutabakat testleri
+│       └── storage.test.ts           # Vitest localStorage doğrulama & kota testleri
 ├── ARCHITECTURE.md
 ├── ROADMAP.md
 ├── README.md
@@ -190,6 +192,7 @@ Ardından tüm maliyet bileşenleri `k` ile çarpılarak ticari satış esasına
    - `sum(PDF ürün satır tutarları) === exwSubtotal`
    - `exwSubtotal + sum(PDF masraf satırları) === grandTotal`
    - `grandTotal === roundCurrency(result.incoterms[incoterm].recommendedPrice)`
+6. **Birim fiyat hassasiyeti:** Satır bazında 2 ondalığa yuvarlanmış birim fiyat × miktar ile yuvarlanmış satır toplamı arasında `>= 0.005` fark oluşuyorsa, PDF tablosundaki `Unit Price` sütunu otomatik olarak **4 ondalık** hassasiyetle basılır; diğer durumlarda 2 ondalık korunur. (Tüm toplam/ara toplam satırları her zaman 2 ondalıktır.)
 
 *(Özel uç durum: Ürün ana maliyeti `0` olup ihracat ambalajı `> 0` ise `Export Packaging` ayrı bir masraf satırı olarak listelenir.)*
 

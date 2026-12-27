@@ -29,14 +29,9 @@ import type {
 import { calculateQuote } from '@/lib/trade-calculator';
 import { createDemoQuote, createEmptyQuote } from '@/lib/demo-scenarios';
 import {
-  deleteQuoteFromStorage,
-  duplicateQuoteInStorage,
   EXPORTER_PROFILE_STORAGE_KEY,
-  loadExporterProfile,
-  loadSavedQuotes,
+  localStorageQuoteRepository,
   SAVED_QUOTES_STORAGE_KEY,
-  saveExporterProfile,
-  saveQuoteWithStatus,
 } from '@/lib/storage';
 import { generateProformaPdf } from '@/lib/pdf-generator';
 import { Header } from '@/components/Header';
@@ -45,6 +40,7 @@ import { KpiSummaryBar } from '@/components/Results/KpiSummaryBar';
 import { IncotermsMatrix } from '@/components/Results/IncotermsMatrix';
 import { CostWaterfallChart } from '@/components/Results/CostWaterfallChart';
 import { SavedQuotesDrawer } from '@/components/SavedQuotesDrawer';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 
 interface ToastState {
   id: number;
@@ -52,11 +48,18 @@ interface ToastState {
   tone: 'success' | 'info' | 'warning';
 }
 
+interface PendingActionState {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}
+
 const EMPTY_QUOTES: Quote[] = [];
 const storageListeners = new Set<() => void>();
-let cachedRawQuotes: string | null = null;
+let cachedRawQuotes: string | null | undefined = undefined;
 let cachedParsedQuotes: Quote[] = EMPTY_QUOTES;
-let cachedRawExporter: string | null = null;
+let cachedRawExporter: string | null | undefined = undefined;
 let cachedParsedExporter: ExporterProfile | null = null;
 
 function subscribeStorage(listener: () => void): () => void {
@@ -67,6 +70,8 @@ function subscribeStorage(listener: () => void): () => void {
       event.key === EXPORTER_PROFILE_STORAGE_KEY ||
       event.key === null
     ) {
+      cachedRawQuotes = undefined;
+      cachedRawExporter = undefined;
       listener();
     }
   };
@@ -82,8 +87,8 @@ function subscribeStorage(listener: () => void): () => void {
 }
 
 function notifyStorageChanged(): void {
-  cachedRawQuotes = null;
-  cachedRawExporter = null;
+  cachedRawQuotes = undefined;
+  cachedRawExporter = undefined;
   storageListeners.forEach((listener) => listener());
 }
 
@@ -97,7 +102,7 @@ function getSavedQuotesSnapshot(): Quote[] {
       return cachedParsedQuotes;
     }
     cachedRawQuotes = raw;
-    cachedParsedQuotes = loadSavedQuotes();
+    cachedParsedQuotes = localStorageQuoteRepository.loadAll();
     return cachedParsedQuotes;
   } catch {
     return EMPTY_QUOTES;
@@ -114,7 +119,7 @@ function getExporterProfileSnapshot(): ExporterProfile | null {
       return cachedParsedExporter;
     }
     cachedRawExporter = raw;
-    cachedParsedExporter = loadExporterProfile();
+    cachedParsedExporter = localStorageQuoteRepository.loadExporterProfile();
     return cachedParsedExporter;
   } catch {
     return null;
@@ -143,8 +148,12 @@ function createNewProductLine(defaultCurrency: Currency): ProductLineItem {
 export default function HomePage() {
   const [quote, setQuote] = useState<Quote>(() => createDemoQuote());
   const [applyDefaultExporter, setApplyDefaultExporter] = useState(true);
+  const [isDirty, setIsDirty] = useState(false);
   const [selectedIncoterm, setSelectedIncoterm] = useState<Incoterm>('CIF');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingActionState | null>(
+    null,
+  );
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -197,43 +206,92 @@ export default function HomePage() {
 
   const result = useMemo(() => calculateQuote(activeQuote), [activeQuote]);
 
-  // Quote mutation handlers
-  const handleQuoteNameChange = useCallback((name: string) => {
-    setQuote((prev) => ({ ...prev, name }));
-  }, []);
-
-  const handleLoadDemo = useCallback(() => {
+  const applyDemo = useCallback(() => {
     const demo = createDemoQuote();
-    const savedProfile = loadExporterProfile();
+    const savedProfile = localStorageQuoteRepository.loadExporterProfile();
     setApplyDefaultExporter(false);
     setQuote(
       savedProfile && savedProfile.companyName.trim().length > 0
         ? { ...demo, exporter: { ...demo.exporter, ...savedProfile } }
         : demo,
     );
+    setIsDirty(false);
     showToast('Ambarlı → Hamburg demo senaryosu yüklendi.', 'info');
   }, [showToast]);
 
-  const handleNewQuote = useCallback(() => {
+  const applyNewQuote = useCallback(() => {
     const empty = createEmptyQuote();
-    const savedProfile = loadExporterProfile();
+    const savedProfile = localStorageQuoteRepository.loadExporterProfile();
     setApplyDefaultExporter(false);
     setQuote(
       savedProfile
         ? { ...empty, exporter: { ...empty.exporter, ...savedProfile } }
         : empty,
     );
+    setIsDirty(false);
     showToast('Yeni boş teklif oluşturuldu.', 'info');
   }, [showToast]);
+
+  const applyLoadSavedQuote = useCallback(
+    (loaded: Quote) => {
+      setApplyDefaultExporter(false);
+      setQuote(structuredClone(loaded));
+      setIsDirty(false);
+      setIsDrawerOpen(false);
+      showToast(`"${loaded.name || 'Teklif'}" yüklendi.`, 'info');
+    },
+    [showToast],
+  );
+
+  // Quote mutation handlers
+  const handleQuoteNameChange = useCallback((name: string) => {
+    setIsDirty(true);
+    setQuote((prev) => ({ ...prev, name }));
+  }, []);
+
+  const handleLoadDemo = useCallback(() => {
+    if (!isDirty) {
+      applyDemo();
+      return;
+    }
+    setPendingAction({
+      title: 'Demo senaryo yüklensin mi?',
+      description:
+        'Kaydedilmemiş değişiklikleriniz var. Demo senaryoyu yüklerseniz mevcut düzenlemeleriniz kaybolacak.',
+      confirmLabel: 'Değişiklikleri At ve Yükle',
+      onConfirm: () => {
+        setPendingAction(null);
+        applyDemo();
+      },
+    });
+  }, [applyDemo, isDirty]);
+
+  const handleNewQuote = useCallback(() => {
+    if (!isDirty) {
+      applyNewQuote();
+      return;
+    }
+    setPendingAction({
+      title: 'Yeni boş teklif oluşturulsun mu?',
+      description:
+        'Kaydedilmemiş değişiklikleriniz var. Yeni teklif oluşturursanız mevcut düzenlemeleriniz kaybolacak.',
+      confirmLabel: 'Değişiklikleri At ve Oluştur',
+      onConfirm: () => {
+        setPendingAction(null);
+        applyNewQuote();
+      },
+    });
+  }, [applyNewQuote, isDirty]);
 
   const handleSaveQuote = useCallback(() => {
     const nowIso = new Date().toISOString();
     const updatedQuote: Quote = { ...activeQuote, updatedAt: nowIso };
-    const { saved } = saveQuoteWithStatus(updatedQuote);
-    setApplyDefaultExporter(false);
-    setQuote(updatedQuote);
+    const { saved } = localStorageQuoteRepository.saveWithStatus(updatedQuote);
     notifyStorageChanged();
     if (saved) {
+      setApplyDefaultExporter(false);
+      setQuote(updatedQuote);
+      setIsDirty(false);
       showToast(`"${updatedQuote.name || 'Teklif'}" kaydedildi.`);
     } else {
       showToast(
@@ -245,20 +303,34 @@ export default function HomePage() {
 
   const handleLoadSavedQuote = useCallback(
     (loaded: Quote) => {
-      setApplyDefaultExporter(false);
-      setQuote(structuredClone(loaded));
-      setIsDrawerOpen(false);
-      showToast(`"${loaded.name || 'Teklif'}" yüklendi.`, 'info');
+      if (!isDirty) {
+        applyLoadSavedQuote(loaded);
+        return;
+      }
+      setPendingAction({
+        title: 'Kayıtlı teklif yüklensin mi?',
+        description: `Kaydedilmemiş değişiklikleriniz var. "${loaded.name || 'Teklif'}" kaydını yüklerseniz mevcut düzenlemeleriniz kaybolacak.`,
+        confirmLabel: 'Değişiklikleri At ve Yükle',
+        onConfirm: () => {
+          setPendingAction(null);
+          applyLoadSavedQuote(loaded);
+        },
+      });
     },
-    [showToast],
+    [applyLoadSavedQuote, isDirty],
   );
 
   const handleDuplicateSavedQuote = useCallback(
     (id: string) => {
-      const { duplicated } = duplicateQuoteInStorage(id);
+      const { duplicated, saved } = localStorageQuoteRepository.duplicate(id);
       notifyStorageChanged();
-      if (duplicated) {
+      if (saved && duplicated) {
         showToast(`"${duplicated.name}" kopyalandı.`);
+      } else if (!saved) {
+        showToast(
+          'Tarayıcı depolama alanı dolu olduğu için teklif kopyalanamadı. Daha küçük bir logo deneyin veya eski teklifleri silin.',
+          'warning',
+        );
       }
     },
     [showToast],
@@ -266,14 +338,22 @@ export default function HomePage() {
 
   const handleDeleteSavedQuote = useCallback(
     (id: string) => {
-      deleteQuoteFromStorage(id);
+      const { saved } = localStorageQuoteRepository.removeWithStatus(id);
       notifyStorageChanged();
-      showToast('Kayıtlı teklif silindi.', 'info');
+      if (saved) {
+        showToast('Kayıtlı teklif silindi.', 'info');
+      } else {
+        showToast(
+          'Kayıtlı teklif silinemedi. Tarayıcı depolama erişimini kontrol edin.',
+          'warning',
+        );
+      }
     },
     [showToast],
   );
 
   const handleAddProduct = useCallback(() => {
+    setIsDirty(true);
     setQuote((prev) => ({
       ...prev,
       products: [
@@ -285,6 +365,7 @@ export default function HomePage() {
 
   const handleUpdateProduct = useCallback(
     (id: string, patch: Partial<ProductLineItem>) => {
+      setIsDirty(true);
       setQuote((prev) => ({
         ...prev,
         products: prev.products.map((item) =>
@@ -296,6 +377,7 @@ export default function HomePage() {
   );
 
   const handleRemoveProduct = useCallback((id: string) => {
+    setIsDirty(true);
     setQuote((prev) => ({
       ...prev,
       products: prev.products.filter((item) => item.id !== id),
@@ -304,6 +386,7 @@ export default function HomePage() {
 
   const handleLogisticsChange = useCallback(
     (patch: Partial<LogisticsCosts>) => {
+      setIsDirty(true);
       setQuote((prev) => ({
         ...prev,
         logistics: { ...prev.logistics, ...patch },
@@ -314,6 +397,7 @@ export default function HomePage() {
 
   const handleCurrencyChange = useCallback(
     (patch: Partial<CurrencySettings>) => {
+      setIsDirty(true);
       setQuote((prev) => ({
         ...prev,
         currency: { ...prev.currency, ...patch },
@@ -324,6 +408,7 @@ export default function HomePage() {
 
   const handleRateChange = useCallback((code: Currency, rate: number) => {
     if (code === 'USD') return;
+    setIsDirty(true);
     setQuote((prev) => ({
       ...prev,
       currency: {
@@ -337,10 +422,12 @@ export default function HomePage() {
   }, []);
 
   const handleProfitModeChange = useCallback((profitMode: ProfitMode) => {
+    setIsDirty(true);
     setQuote((prev) => ({ ...prev, profitMode }));
   }, []);
 
   const handleProfitRateChange = useCallback((profitRatePct: number) => {
+    setIsDirty(true);
     setQuote((prev) => ({ ...prev, profitRatePct }));
   }, []);
 
@@ -353,6 +440,7 @@ export default function HomePage() {
           ? savedDefaultExporter
           : null;
       setApplyDefaultExporter(false);
+      setIsDirty(true);
       setQuote((prev) => ({
         ...prev,
         exporter: {
@@ -366,6 +454,7 @@ export default function HomePage() {
 
   const handleConsigneeChange = useCallback(
     (patch: Partial<ConsigneeProfile>) => {
+      setIsDirty(true);
       setQuote((prev) => ({
         ...prev,
         consignee: { ...prev.consignee, ...patch },
@@ -375,6 +464,7 @@ export default function HomePage() {
   );
 
   const handleTermsChange = useCallback((patch: Partial<CommercialTerms>) => {
+    setIsDirty(true);
     setQuote((prev) => ({
       ...prev,
       terms: { ...prev.terms, ...patch },
@@ -382,7 +472,9 @@ export default function HomePage() {
   }, []);
 
   const handleSaveDefaultExporter = useCallback(() => {
-    const saved = saveExporterProfile(activeQuote.exporter);
+    const saved = localStorageQuoteRepository.saveExporterProfile(
+      activeQuote.exporter,
+    );
     notifyStorageChanged();
     if (saved) {
       showToast('Varsayılan firma ve banka bilgileri kaydedildi.');
@@ -416,6 +508,7 @@ export default function HomePage() {
         quoteName={activeQuote.name}
         onQuoteNameChange={handleQuoteNameChange}
         savedCount={savedQuotes.length}
+        isDirty={isDirty}
         onLoadDemo={handleLoadDemo}
         onNewQuote={handleNewQuote}
         onSaveQuote={handleSaveQuote}
@@ -476,6 +569,7 @@ export default function HomePage() {
             <IncotermsMatrix
               result={result}
               selectedIncoterm={selectedIncoterm}
+              transportMode={activeQuote.logistics.transportMode}
               onSelectIncoterm={setSelectedIncoterm}
               onDownloadPdf={handleDownloadPdf}
             />
@@ -500,6 +594,16 @@ export default function HomePage() {
         onLoad={handleLoadSavedQuote}
         onDuplicate={handleDuplicateSavedQuote}
         onDelete={handleDeleteSavedQuote}
+      />
+
+      {/* Unsaved Changes Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={pendingAction !== null}
+        title={pendingAction?.title ?? ''}
+        description={pendingAction?.description ?? ''}
+        confirmLabel={pendingAction?.confirmLabel ?? 'Devam Et'}
+        onConfirm={() => pendingAction?.onConfirm()}
+        onCancel={() => setPendingAction(null)}
       />
 
       {/* Toast Feedback Banner */}
