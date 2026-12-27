@@ -1,8 +1,9 @@
 'use client';
 
-import { CheckCircle2, ClipboardList, Download, FileDown, Receipt } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Download, FileDown, Globe, Loader2, Receipt } from 'lucide-react';
 import type {
   Incoterm,
+  PdfLanguage,
   QuoteCalculationResult,
   TradeDocumentType,
   TransportMode,
@@ -14,11 +15,15 @@ import {
   INCOTERMS,
   INCOTERM_META,
 } from '@/lib/format';
+import { PDF_LANGUAGES } from '@/lib/pdf-i18n';
 
 export interface IncotermsMatrixProps {
   result: QuoteCalculationResult;
   selectedIncoterm: Incoterm;
   transportMode?: TransportMode;
+  pdfLanguage: PdfLanguage;
+  isExportingPdf?: boolean;
+  onPdfLanguageChange: (lang: PdfLanguage) => void;
   onSelectIncoterm: (incoterm: Incoterm) => void;
   onDownloadPdf: (incoterm: Incoterm, docType?: TradeDocumentType) => void;
 }
@@ -27,6 +32,9 @@ export function IncotermsMatrix({
   result,
   selectedIncoterm,
   transportMode,
+  pdfLanguage,
+  isExportingPdf = false,
+  onPdfLanguageChange,
   onSelectIncoterm,
   onDownloadPdf,
 }: IncotermsMatrixProps) {
@@ -383,9 +391,10 @@ export function IncotermsMatrix({
                   >
                     <button
                       type="button"
+                      disabled={isExportingPdf}
                       onClick={() => onDownloadPdf(term)}
-                      aria-label={`${term} Proforma Invoice PDF indir`}
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      aria-label={`${term} Proforma Invoice PDF indir (${pdfLanguage.toUpperCase()})`}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                         isSelected
                           ? 'border-blue-300 bg-white text-blue-800 hover:bg-blue-700 hover:text-white'
                           : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
@@ -403,7 +412,7 @@ export function IncotermsMatrix({
       </div>
 
       {/* Footer Primary Action Bar */}
-      <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1">
           <p className="text-xs text-slate-600">
             <span className="font-bold text-slate-900">{selectedIncoterm}:</span>{' '}
@@ -420,19 +429,61 @@ export function IncotermsMatrix({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="radiogroup"
+            aria-label="PDF dili"
+            className="inline-flex items-center gap-0.5 rounded-lg border border-slate-300 bg-white p-0.5 shadow-xs"
+          >
+            <span
+              className="inline-flex items-center gap-1 pl-2 pr-1 text-[10px] font-bold uppercase tracking-wider text-slate-500"
+              aria-hidden="true"
+            >
+              <Globe className="h-3 w-3" />
+              PDF
+            </span>
+            {PDF_LANGUAGES.map((lang) => {
+              const isActive = lang.code === pdfLanguage;
+              return (
+                <button
+                  key={lang.code}
+                  type="button"
+                  role="radio"
+                  aria-checked={isActive}
+                  aria-label={`PDF dili ${lang.nativeLabel}`}
+                  disabled={isExportingPdf}
+                  onClick={() => onPdfLanguageChange(lang.code)}
+                  title={`${lang.nativeLabel}${lang.dir === 'rtl' ? ' (RTL)' : ''}`}
+                  className={`rounded-md px-2 py-1 text-[11px] font-bold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                    isActive
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  {lang.label}
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
+            disabled={isExportingPdf}
             onClick={() => onDownloadPdf(selectedIncoterm, 'proforma')}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-blue-800 active:bg-blue-900 cursor-pointer"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-blue-800 active:bg-blue-900 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+            {isExportingPdf ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
             <span>Proforma Invoice ({selectedIncoterm})</span>
           </button>
 
           <button
             type="button"
+            disabled={isExportingPdf}
             onClick={() => onDownloadPdf(selectedIncoterm, 'commercial-invoice')}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-slate-800 cursor-pointer"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-slate-800 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Commercial Invoice</span>
@@ -440,8 +491,9 @@ export function IncotermsMatrix({
 
           <button
             type="button"
+            disabled={isExportingPdf}
             onClick={() => onDownloadPdf(selectedIncoterm, 'packing-list')}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-xs transition-colors hover:border-slate-400 hover:bg-slate-100 cursor-pointer"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-xs transition-colors hover:border-slate-400 hover:bg-slate-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
           >
             <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Packing List</span>
