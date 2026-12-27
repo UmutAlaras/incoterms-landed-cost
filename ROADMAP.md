@@ -52,12 +52,12 @@ Bu doküman, **Incoterms® 2020 & Landed Cost Motoru + İngilizce Proforma Invoi
 - [x] **Commercial Invoice (Ticari Fatura)** PDF şablonu (Proforma'dan tek tıkla dönüşüm, menşe ve ödeme beyanı alanları)
 - [x] **TCMB / canlı kur API entegrasyonu** (Next.js Route Handler + önbellekleme + manuel override desteği)
 - [x] **Teklif versiyonlama (`Rev.0`, `Rev.1`, `Rev.2`)** ve versiyonlar arası fiyat/maliyet fark karşılaştırması
-- [ ] **Çoklu dil PDF desteği** (`EN`, `DE`, `FR`, `AR` — Arapça için RTL ve Unicode gömülü font desteği)
+- [x] **Çoklu dil PDF desteği** (`EN`, `DE`, `FR`, `AR` — Arapça için RTL ve Unicode gömülü font desteği)
 
 ### Teknik Gereksinimler
 - TCMB XML (`today.xml`) veya yedek kur sağlayıcısı (ECB / Frankfurter) için sunucu taraflı `/api/rates` uç noktası ve `Cache-Control` / stale-while-revalidate stratejisi.
 - PDF şablon motorunun ortak başlık, taraf kutuları ve mutabakat yardımcıları üzerinden modülerleştirilmesi (`proforma`, `commercial-invoice`, `packing-list`).
-- Çok dilli PDF için sözlük tabanlı çeviri katmanı (`src/lib/pdf-i18n.ts`) ve özellikle Arapça/özel karakterler için gömülü TTF font (`Noto Sans` / `Amiri`) desteği.
+- Çok dilli PDF için sözlük tabanlı çeviri katmanı (`src/lib/pdf-i18n.ts`) ve özellikle Arapça/özel karakterler için gömülü TTF font (`DejaVuSans` Regular/Bold) desteği.
 - Versiyonlama için `Quote` şemasına `parentQuoteId`, `revisionNumber` ve `changeNote` alanlarının eklenmesi.
 
 ### Kabul Kriterleri

@@ -10,7 +10,8 @@ Proje, Next.js (App Router) ve TypeScript (`strict: true`) üzerine kurulmuş ol
 
 ```text
 incoterms-landed-cost/
-├── public/                        # Statik varlıklar (SVG ikonlar vb.)
+├── public/                        # Statik varlıklar
+│   └── fonts/                     # Gömülü Unicode PDF fontları (DejaVuSans Regular/Bold + lisans)
 ├── src/
 │   ├── app/
 │   │   ├── api/
@@ -40,9 +41,11 @@ incoterms-landed-cost/
 │   │   ├── trade-calculator.ts    # Incoterms® 2020 hesaplama motoru
 │   │   ├── quote-diff.ts          # Teklif revizyon gruplama ve fark hesaplama motoru
 │   │   ├── fx-rates.ts            # TCMB XML / Frankfurter JSON ayrıştırıcı & önbellek
+│   │   ├── pdf-i18n.ts            # EN/DE/FR/AR sözlükleri ve Arapça RTL bidi yardımcı katmanı
 │   │   ├── pdf-generator.ts       # Belge üretim cephesi (Proforma / CI / Packing List)
 │   │   ├── pdf/                   # Modüler PDF şablon katmanı
-│   │   │   ├── shared.ts          # Ortak başlık, taraf kutuları, mutabakat & tablo yardımcıları
+│   │   │   ├── fonts.ts           # DejaVuSans TTF lazy-loader, önbellek ve VFS kaydı
+│   │   │   ├── shared.ts          # Ortak başlık, taraf kutuları, mutabakat, RTL & tablo yardımcıları
 │   │   │   ├── proforma.ts        # Proforma Invoice PDF şablonu
 │   │   │   ├── commercial-invoice.ts  # Commercial Invoice PDF şablonu (menşe/ödeme beyanlı)
 │   │   │   └── packing-list.ts    # Packing List PDF şablonu (koli/ölçü/HS özeti)
@@ -56,6 +59,7 @@ incoterms-landed-cost/
 │       ├── quote-diff.test.ts        # Vitest revizyon fark analiz testleri
 │       ├── pdf-generator.test.ts     # Vitest Proforma PDF çıktı & mutabakat testleri
 │       ├── trade-documents.test.ts   # Vitest Commercial Invoice & Packing List testleri
+│       ├── pdf-i18n.test.ts          # Vitest EN/DE/FR/AR sözlük, RTL bidi & TTF PDF testleri
 │       ├── storage.test.ts           # Vitest localStorage doğrulama & kota testleri
 │       └── fx-rates.test.ts          # Vitest TCMB/Frankfurter kur & API testleri
 ├── ARCHITECTURE.md
@@ -216,6 +220,16 @@ Standart `jsPDF` Helvetica fontu WinAnsi (`cp1252`) karakter setini kullanır. `
 - WinAnsi'de sorun çıkaran Türkçe harfleri (`ğ→g`, `Ğ→G`, `ş→s`, `Ş→S`, `ı→i`, `İ→I`), para sembollerini (`₺→TRY`, `€→EUR`, `£→GBP`), okları/işaretleri (`→→->`, `←→<-`, `↔→<->`, `≥→>=`, `≤→<=`) ve akıllı tırnak/tireleri ASCII karşılıklarına dönüştürür.
 - `\x20-\x7E`, `\xA0-\xFF` ve satır sonu (`\n`) dışındaki karakterleri temizler.
 - `®` (`\xAE`) WinAnsi tarafından desteklendiği için korunur (`Incoterms® 2020`).
+
+### 3.8. Çok Dilli PDF (`EN / DE / FR / AR`), Gömülü Unicode Font ve Arapça RTL
+- **İngilizce (`en`):** Varsayılan olarak standart `helvetica` + `sanitizePdfText` yolunu korur; böylece ilk sayfa yüklemesine sıfır ek font maliyeti biner ve mevcut ASCII PDF metin testleri birebir geçerli kalır.
+- **Almanca / Fransızca / Arapça (`de`, `fr`, `ar`):** Yalnızca kullanıcı bu dillerden birini dışa aktardığında `src/lib/pdf/fonts.ts` içindeki `loadUnicodePdfFonts()` fonksiyonu `public/fonts/DejaVuSans.ttf` ve `public/fonts/DejaVuSans-Bold.ttf` dosyalarını dinamik olarak indirip bellek içinde önbellekler ve `jsPDF` VFS'sine kaydeder.
+- **Stil Koruması:** Yalnızca `normal` ve `bold` TTF yüzleri kayıtlı olduğundan `setPdfFont()` yardımcısı `DejaVuSans` aktifken `italic` isteklerini güvenli biçimde `normal` stiline eşler.
+- **Arapça RTL & Bidi Sıralaması (`shapeAndReorderArabicLine`):** `jsPDF`'nin global `setR2L(true)` bayrağı sayıları ve ISO para birimlerini ters çevirdiği (`EUR 12,450.00` → `00.054,21 RUE`) için **kesinlikle kullanılmaz**. Bunun yerine `src/lib/pdf-i18n.ts`:
+  1. `doc.processArabic(line)` ile Arapça harfleri Presentation Forms-B gliflerine dönüştürür.
+  2. Satırı `rtl` / `ltr` / `neutral` segmentlere ayırır; tarih, yüzde (`110%`), `Incoterms® 2020` ve ISO para birimlerini LTR bütünlüğünde birleştirir.
+  3. Yalnızca RTL segmentlerin karakter sırasını ters çevirip parantezleri aynalar ve segment dizisini sağdan sola görsel sıraya koyar.
+- **Layout Aynalaması:** `src/lib/pdf/shared.ts` ve belge şablonları (`proforma`, `commercial-invoice`, `packing-list`), `ctx.isRtl` bayrağına göre başlık/logo hizasını, meta kutularını, taraf kartlarını, özet panellerini ve `jspdf-autotable` sütun sırasını aynalar.
 
 ---
 
