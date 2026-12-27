@@ -41,11 +41,28 @@ export interface LogisticsCosts {
   importVatPct: number;
 }
 
+export type FxRateSource = 'manual' | 'tcmb' | 'frankfurter';
+
+export type FxRateType = 'selling' | 'buying';
+
+export interface LiveFxRatesSnapshot {
+  ratesToUsd: Record<Currency, number>;
+  source: Exclude<FxRateSource, 'manual'>;
+  rateType: FxRateType;
+  effectiveDate: string;
+  fetchedAt: string;
+  bulletinNo?: string;
+}
+
 export interface CurrencySettings {
   quoteCurrency: Currency;
   /** Exchange rate relative to 1 USD (1 USD = ratesToUsd[currency]). */
   ratesToUsd: Record<Currency, number>;
   fxRiskBufferPct: number;
+  rateSource?: FxRateSource;
+  rateType?: FxRateType;
+  ratesFetchedAt?: string;
+  ratesEffectiveDate?: string;
 }
 
 export interface ExporterProfile {
