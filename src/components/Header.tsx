@@ -12,6 +12,7 @@ export interface HeaderProps {
   quoteName: string;
   onQuoteNameChange: (name: string) => void;
   savedCount: number;
+  isDirty?: boolean;
   onLoadDemo: () => void;
   onNewQuote: () => void;
   onSaveQuote: () => void;
@@ -22,6 +23,7 @@ export function Header({
   quoteName,
   onQuoteNameChange,
   savedCount,
+  isDirty = false,
   onLoadDemo,
   onNewQuote,
   onSaveQuote,
@@ -89,10 +91,22 @@ export function Header({
           <button
             type="button"
             onClick={onSaveQuote}
+            title={isDirty ? 'Kaydedilmemiş değişiklikler var' : undefined}
+            aria-label={
+              isDirty
+                ? 'Teklifi kaydet (kaydedilmemiş değişiklikler var)'
+                : 'Teklifi kaydet'
+            }
             className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-800 active:bg-blue-900 sm:text-sm cursor-pointer"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Kaydet</span>
+            {isDirty && (
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full bg-amber-300"
+              />
+            )}
           </button>
 
           <button

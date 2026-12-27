@@ -1,10 +1,15 @@
 'use client';
 
 import { CheckCircle2, Download, FileDown } from 'lucide-react';
-import type { Incoterm, QuoteCalculationResult } from '@/types/trade';
+import type {
+  Incoterm,
+  QuoteCalculationResult,
+  TransportMode,
+} from '@/types/trade';
 import {
   formatMoney,
   formatPercent,
+  getUnitSummary,
   INCOTERMS,
   INCOTERM_META,
 } from '@/lib/format';
@@ -12,6 +17,7 @@ import {
 export interface IncotermsMatrixProps {
   result: QuoteCalculationResult;
   selectedIncoterm: Incoterm;
+  transportMode?: TransportMode;
   onSelectIncoterm: (incoterm: Incoterm) => void;
   onDownloadPdf: (incoterm: Incoterm) => void;
 }
@@ -19,10 +25,12 @@ export interface IncotermsMatrixProps {
 export function IncotermsMatrix({
   result,
   selectedIncoterm,
+  transportMode,
   onSelectIncoterm,
   onDownloadPdf,
 }: IncotermsMatrixProps) {
   const { quoteCurrency, incoterms } = result;
+  const { hasMixedUnits } = getUnitSummary(result.lineItems);
 
   function renderCellClass(term: Incoterm, extra = ''): string {
     const isSelected = term === selectedIncoterm;
@@ -133,6 +141,11 @@ export function IncotermsMatrix({
                 className="px-5 py-2.5 text-left font-medium text-slate-600"
               >
                 Birim Landed Cost
+                {hasMixedUnits && (
+                  <span className="ml-1 text-[10px] font-normal text-slate-400">
+                    (karma ort.)
+                  </span>
+                )}
               </th>
               {INCOTERMS.map((term) => (
                 <td
@@ -174,6 +187,11 @@ export function IncotermsMatrix({
                 className="px-5 py-2.5 text-left font-medium text-slate-600"
               >
                 Birim Satış Fiyatı
+                {hasMixedUnits && (
+                  <span className="ml-1 text-[10px] font-normal text-slate-400">
+                    (karma ort.)
+                  </span>
+                )}
               </th>
               {INCOTERMS.map((term) => (
                 <td
@@ -385,10 +403,20 @@ export function IncotermsMatrix({
 
       {/* Footer Primary Action Bar */}
       <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-slate-600">
-          <span className="font-bold text-slate-900">{selectedIncoterm}:</span>{' '}
-          {INCOTERM_META[selectedIncoterm].fullName}
-        </p>
+        <div className="space-y-1">
+          <p className="text-xs text-slate-600">
+            <span className="font-bold text-slate-900">{selectedIncoterm}:</span>{' '}
+            {INCOTERM_META[selectedIncoterm].fullName}
+          </p>
+          {transportMode &&
+            transportMode !== 'sea' &&
+            (selectedIncoterm === 'FOB' || selectedIncoterm === 'CIF') && (
+              <p className="text-[11px] font-medium text-amber-800">
+                Not: Hava/kara taşımacılığında Incoterms® 2020 kapsamında{' '}
+                {selectedIncoterm === 'FOB' ? 'FCA' : 'CIP'} kullanılması önerilir.
+              </p>
+            )}
+        </div>
 
         <button
           type="button"

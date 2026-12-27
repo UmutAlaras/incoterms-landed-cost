@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Copy,
   FileText,
@@ -46,17 +46,23 @@ export function SavedQuotesDrawer({
   onDelete,
 }: SavedQuotesDrawerProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const handleClose = useCallback(() => {
+    setConfirmDeleteId(null);
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        onClose();
+        handleClose();
       }
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClose]);
 
   const filteredQuotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -85,7 +91,7 @@ export function SavedQuotesDrawer({
       <button
         type="button"
         aria-label="Kayıtlı teklifler panelini kapat"
-        onClick={onClose}
+        onClick={handleClose}
         className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] transition-opacity"
       />
 
@@ -116,7 +122,7 @@ export function SavedQuotesDrawer({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Paneli kapat"
             className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
           >
@@ -168,6 +174,7 @@ export function SavedQuotesDrawer({
             <ul className="space-y-3">
               {filteredQuotes.map((item) => {
                 const isActive = item.id === activeQuoteId;
+                const isConfirmingDelete = confirmDeleteId === item.id;
                 return (
                   <li
                     key={item.id}
@@ -213,37 +220,67 @@ export function SavedQuotesDrawer({
                       </span>
                     </div>
 
-                    <div className="mt-3.5 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onLoad(item)}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 cursor-pointer"
-                      >
-                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Yükle</span>
-                      </button>
+                    {isConfirmingDelete ? (
+                      <div className="mt-3.5 flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+                        <span className="text-xs font-semibold text-red-900">
+                          Silinsin mi?
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
+                          >
+                            Vazgeç
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDelete(item.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-red-700 cursor-pointer"
+                          >
+                            Evet, Sil
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-3.5 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            onLoad(item);
+                          }}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 cursor-pointer"
+                        >
+                          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Yükle</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onDuplicate(item.id)}
-                        title="Teklifi kopyala"
-                        aria-label={`${item.name || 'Teklif'} kopyala`}
-                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
-                      >
-                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Kopyala</span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => onDuplicate(item.id)}
+                          title="Teklifi kopyala"
+                          aria-label={`${item.name || 'Teklif'} kopyala`}
+                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+                        >
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Kopyala</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onDelete(item.id)}
-                        title="Teklifi sil"
-                        aria-label={`${item.name || 'Teklif'} sil`}
-                        className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(item.id)}
+                          title="Teklifi sil"
+                          aria-label={`${item.name || 'Teklif'} sil`}
+                          className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
                   </li>
                 );
               })}

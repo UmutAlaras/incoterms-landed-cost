@@ -114,6 +114,7 @@ export function PartiesTab({
       setLogoError('Görsel okunurken bir hata oluştu.');
     };
     reader.readAsDataURL(file);
+    event.target.value = '';
   }
 
   function handleRemoveLogo() {
