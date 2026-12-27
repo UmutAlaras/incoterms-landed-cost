@@ -21,6 +21,7 @@ export interface SavedQuotesDrawerProps {
   onLoad: (quote: Quote) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
+  suppressEscape?: boolean;
 }
 
 function formatDateTr(isoString: string): string {
@@ -45,6 +46,7 @@ export function SavedQuotesDrawer({
   onLoad,
   onDuplicate,
   onDelete,
+  suppressEscape = false,
 }: SavedQuotesDrawerProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -55,7 +57,7 @@ export function SavedQuotesDrawer({
   }, [onClose]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || suppressEscape) return;
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         handleClose();
@@ -63,7 +65,7 @@ export function SavedQuotesDrawer({
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, handleClose]);
+  }, [isOpen, suppressEscape, handleClose]);
 
   const filteredQuotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

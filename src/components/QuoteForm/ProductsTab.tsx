@@ -278,7 +278,7 @@ export function ProductsTab({
                   </div>
 
                   {/* Packing List metadata row */}
-                  <div className="space-y-1 sm:col-span-3">
+                  <div className="space-y-1 sm:col-span-2">
                     <label
                       htmlFor={`${idPrefix}-pkg-count`}
                       className="block text-xs font-semibold text-slate-700"
@@ -345,7 +345,7 @@ export function ProductsTab({
                     />
                   </div>
 
-                  <div className="space-y-1 sm:col-span-3">
+                  <div className="space-y-1 sm:col-span-4">
                     <label
                       htmlFor={`${idPrefix}-marks`}
                       className="block text-xs font-semibold text-slate-700"

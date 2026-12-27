@@ -153,6 +153,7 @@ function createNewProductLine(defaultCurrency: Currency): ProductLineItem {
     unitNetWeightKg: 0,
     unitGrossWeightKg: 0,
     totalCbm: 0,
+    packageType: 'carton',
   };
 }
 
@@ -220,9 +221,12 @@ export default function HomePage() {
         clearTimeout(toastTimerRef.current);
       }
       setToast({ id: Date.now(), message, tone });
-      toastTimerRef.current = setTimeout(() => {
-        setToast(null);
-      }, 3600);
+      toastTimerRef.current = setTimeout(
+        () => {
+          setToast(null);
+        },
+        tone === 'warning' ? 5500 : 3600,
+      );
     },
     [],
   );
@@ -484,7 +488,11 @@ export default function HomePage() {
           setRatesFeedback({ tone: 'warning', message: data.warning });
           showToast(data.warning, 'warning');
         } else {
-          const msg = `TCMB ${rateType === 'buying' ? 'alış' : 'satış'} kurları güncellendi (${data.effectiveDate}).`;
+          const sourceLabel =
+            data.source === 'frankfurter'
+              ? 'ECB (Frankfurter) referans'
+              : `TCMB ${rateType === 'buying' ? 'alış' : 'satış'}`;
+          const msg = `${sourceLabel} kurları güncellendi (${data.effectiveDate}).`;
           setRatesFeedback({ tone: 'info', message: msg });
           showToast(msg);
         }
@@ -748,6 +756,7 @@ export default function HomePage() {
         onClose={() => setIsDrawerOpen(false)}
         quotes={savedQuotes}
         activeQuoteId={activeQuote.id}
+        suppressEscape={pendingAction !== null}
         onLoad={handleLoadSavedQuote}
         onDuplicate={handleDuplicateSavedQuote}
         onDelete={handleDeleteSavedQuote}
