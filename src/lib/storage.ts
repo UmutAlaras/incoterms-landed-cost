@@ -4,6 +4,9 @@ import type {
   Currency,
   CurrencySettings,
   ExporterProfile,
+  FxRateSource,
+  FxRateType,
+  LiveFxRatesSnapshot,
   LogisticsCosts,
   MoneyAmount,
   ProductLineItem,
@@ -15,6 +18,7 @@ import type {
 
 export const SAVED_QUOTES_STORAGE_KEY = 'incoterms_saved_quotes_v1';
 export const EXPORTER_PROFILE_STORAGE_KEY = 'incoterms_exporter_profile_v1';
+export const LAST_LIVE_RATES_STORAGE_KEY = 'incoterms_last_live_rates_v1';
 
 const VALID_CURRENCIES: ReadonlySet<string> = new Set<Currency>([
   'TRY',
@@ -39,6 +43,15 @@ const VALID_PROFIT_MODES: ReadonlySet<string> = new Set<ProfitMode>([
   'margin',
   'markup',
 ]);
+const VALID_FX_RATE_SOURCES: ReadonlySet<string> = new Set<FxRateSource>([
+  'manual',
+  'tcmb',
+  'frankfurter',
+]);
+const VALID_FX_RATE_TYPES: ReadonlySet<string> = new Set<FxRateType>([
+  'selling',
+  'buying',
+]);
 
 export interface QuoteRepository {
   loadAll(): Quote[];
@@ -53,6 +66,8 @@ export interface QuoteRepository {
   removeWithStatus(id: string): { quotes: Quote[]; saved: boolean };
   loadExporterProfile(): ExporterProfile | null;
   saveExporterProfile(profile: ExporterProfile): boolean;
+  loadLastLiveRates(): LiveFxRatesSnapshot | null;
+  saveLastLiveRates(snapshot: LiveFxRatesSnapshot): boolean;
 }
 
 function isBrowser(): boolean {
@@ -184,6 +199,18 @@ function isValidLogistics(value: unknown): value is LogisticsCosts {
   );
 }
 
+function isPositiveFiniteNumber(value: unknown): value is number {
+  return isFiniteNumber(value) && value > 0;
+}
+
+function isValidFxRateSource(value: unknown): value is FxRateSource {
+  return typeof value === 'string' && VALID_FX_RATE_SOURCES.has(value);
+}
+
+function isValidFxRateType(value: unknown): value is FxRateType {
+  return typeof value === 'string' && VALID_FX_RATE_TYPES.has(value);
+}
+
 function isValidCurrencySettings(value: unknown): value is CurrencySettings {
   if (!isRecord(value) || !isRecord(value.ratesToUsd)) {
     return false;
@@ -193,7 +220,31 @@ function isValidCurrencySettings(value: unknown): value is CurrencySettings {
   return (
     isValidCurrency(value.quoteCurrency) &&
     isFiniteNumber(value.fxRiskBufferPct) &&
-    rateKeys.every((key) => isFiniteNumber(ratesToUsd[key]))
+    rateKeys.every((key) => isFiniteNumber(ratesToUsd[key])) &&
+    (value.rateSource === undefined || isValidFxRateSource(value.rateSource)) &&
+    (value.rateType === undefined || isValidFxRateType(value.rateType)) &&
+    (value.ratesFetchedAt === undefined ||
+      typeof value.ratesFetchedAt === 'string') &&
+    (value.ratesEffectiveDate === undefined ||
+      typeof value.ratesEffectiveDate === 'string')
+  );
+}
+
+function isValidLiveFxRatesSnapshot(
+  value: unknown,
+): value is LiveFxRatesSnapshot {
+  if (!isRecord(value) || !isRecord(value.ratesToUsd)) {
+    return false;
+  }
+  const rateKeys: Currency[] = ['TRY', 'USD', 'EUR', 'GBP'];
+  const ratesToUsd = value.ratesToUsd;
+  return (
+    rateKeys.every((key) => isPositiveFiniteNumber(ratesToUsd[key])) &&
+    (value.source === 'tcmb' || value.source === 'frankfurter') &&
+    isValidFxRateType(value.rateType) &&
+    typeof value.effectiveDate === 'string' &&
+    typeof value.fetchedAt === 'string' &&
+    (value.bulletinNo === undefined || typeof value.bulletinNo === 'string')
   );
 }
 
@@ -369,6 +420,18 @@ export function saveExporterProfile(profile: ExporterProfile): boolean {
   return writeJson(EXPORTER_PROFILE_STORAGE_KEY, profile);
 }
 
+export function loadLastLiveRates(): LiveFxRatesSnapshot | null {
+  const parsed = readJson<unknown>(LAST_LIVE_RATES_STORAGE_KEY);
+  if (!isValidLiveFxRatesSnapshot(parsed)) {
+    return null;
+  }
+  return parsed;
+}
+
+export function saveLastLiveRates(snapshot: LiveFxRatesSnapshot): boolean {
+  return writeJson(LAST_LIVE_RATES_STORAGE_KEY, snapshot);
+}
+
 export const localStorageQuoteRepository: QuoteRepository = {
   loadAll: loadSavedQuotes,
   save: saveQuoteToStorage,
@@ -378,4 +441,6 @@ export const localStorageQuoteRepository: QuoteRepository = {
   removeWithStatus: deleteQuoteWithStatus,
   loadExporterProfile,
   saveExporterProfile,
+  loadLastLiveRates,
+  saveLastLiveRates,
 };

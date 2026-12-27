@@ -177,4 +177,56 @@ describe('localStorageQuoteRepository', () => {
     memory.seed(EXPORTER_PROFILE_STORAGE_KEY, nonStringLogo);
     expect(localStorageQuoteRepository.loadExporterProfile()).toBeNull();
   });
+
+  it('validates FX metadata on quotes and persists last live FX snapshot', () => {
+    const withFxMeta: Quote = {
+      ...createDemoQuote(),
+      id: 'fx-meta-quote',
+      currency: {
+        ...createDemoQuote().currency,
+        rateSource: 'tcmb',
+        rateType: 'buying',
+        ratesEffectiveDate: '2026-12-26',
+        ratesFetchedAt: '2026-12-26T10:00:00.000Z',
+      },
+    };
+
+    const invalidSource = structuredClone(withFxMeta);
+    invalidSource.id = 'bad-source';
+    (invalidSource.currency as unknown as Record<string, unknown>).rateSource =
+      'ecb';
+
+    const invalidType = structuredClone(withFxMeta);
+    invalidType.id = 'bad-type';
+    (invalidType.currency as unknown as Record<string, unknown>).rateType =
+      'mid';
+
+    memory.seed(SAVED_QUOTES_STORAGE_KEY, [
+      withFxMeta,
+      invalidSource,
+      invalidType,
+    ]);
+    expect(localStorageQuoteRepository.loadAll().map((q) => q.id)).toEqual([
+      'fx-meta-quote',
+    ]);
+
+    const snapshot = {
+      ratesToUsd: { USD: 1, EUR: 0.92, GBP: 0.79, TRY: 36.5 },
+      source: 'tcmb' as const,
+      rateType: 'selling' as const,
+      effectiveDate: '2026-12-26',
+      fetchedAt: '2026-12-26T10:00:00.000Z',
+      bulletinNo: '2026/248',
+    };
+
+    expect(localStorageQuoteRepository.saveLastLiveRates(snapshot)).toBe(true);
+    expect(localStorageQuoteRepository.loadLastLiveRates()).toEqual(snapshot);
+
+    // Reject malformed snapshot (non-positive rate / invalid source)
+    memory.seed('incoterms_last_live_rates_v1', {
+      ...snapshot,
+      ratesToUsd: { ...snapshot.ratesToUsd, TRY: 0 },
+    });
+    expect(localStorageQuoteRepository.loadLastLiveRates()).toBeNull();
+  });
 });

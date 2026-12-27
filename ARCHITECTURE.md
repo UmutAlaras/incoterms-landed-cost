@@ -13,6 +13,9 @@ incoterms-landed-cost/
 ├── public/                        # Statik varlıklar (SVG ikonlar vb.)
 ├── src/
 │   ├── app/
+│   │   ├── api/
+│   │   │   └── rates/
+│   │   │       └── route.ts       # TCMB / ECB (Frankfurter) canlı kur API uç noktası
 │   │   ├── globals.css            # Tailwind v4 ve global stiller
 │   │   ├── layout.tsx             # Kök HTML düzeni ve font tanımları
 │   │   └── page.tsx               # Ana çalışma alanı (state orkestrasyonu)
@@ -34,6 +37,7 @@ incoterms-landed-cost/
 │   │       └── CostWaterfallChart.tsx
 │   ├── lib/                       # Çekirdek iş mantığı (UI'dan bağımsız)
 │   │   ├── trade-calculator.ts    # Incoterms® 2020 hesaplama motoru
+│   │   ├── fx-rates.ts            # TCMB XML / Frankfurter JSON ayrıştırıcı & önbellek
 │   │   ├── pdf-generator.ts       # İngilizce Proforma Invoice PDF motoru
 │   │   ├── format.ts              # Sayı, para birimi, yüzde ve lokasyon biçimleyiciler
 │   │   ├── storage.ts             # QuoteRepository arayüzü + localStorage adaptörü
@@ -43,7 +47,8 @@ incoterms-landed-cost/
 │   └── __tests__/
 │       ├── trade-calculator.test.ts  # Vitest hesaplama motoru birim testleri
 │       ├── pdf-generator.test.ts     # Vitest PDF çıktı & mutabakat testleri
-│       └── storage.test.ts           # Vitest localStorage doğrulama & kota testleri
+│       ├── storage.test.ts           # Vitest localStorage doğrulama & kota testleri
+│       └── fx-rates.test.ts          # Vitest TCMB/Frankfurter kur & API testleri
 ├── ARCHITECTURE.md
 ├── ROADMAP.md
 ├── README.md
@@ -210,6 +215,7 @@ Standart `jsPDF` Helvetica fontu WinAnsi (`cp1252`) karakter setini kullanır. `
 Mevcut uygulamada veri erişimi `src/lib/storage.ts` içindeki `QuoteRepository` arayüzüyle soyutlanmıştır. Anahtar isimleri:
 - `incoterms_saved_quotes_v1` — Kayıtlı teklif dizisi (`Quote[]`)
 - `incoterms_exporter_profile_v1` — Varsayılan ihracatçı profili (`ExporterProfile`)
+- `incoterms_last_live_rates_v1` — Son başarılı canlı kur anlık görüntüsü (`LiveFxRatesSnapshot`)
 
 ### 4.1. Önerilen PostgreSQL / Supabase Şeması
 

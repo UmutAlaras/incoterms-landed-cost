@@ -13,6 +13,7 @@ import type {
   Currency,
   CurrencySettings,
   ExporterProfile,
+  FxRateType,
   LogisticsCosts,
   ProductLineItem,
   ProfitMode,
@@ -21,7 +22,10 @@ import type {
 } from '@/types/trade';
 import { ProductsTab } from './ProductsTab';
 import { LogisticsTab } from './LogisticsTab';
-import { CurrencyProfitTab } from './CurrencyProfitTab';
+import {
+  CurrencyProfitTab,
+  type RatesFeedback,
+} from './CurrencyProfitTab';
 import { PartiesTab } from './PartiesTab';
 
 type FormTabId = 'products' | 'logistics' | 'currency' | 'parties';
@@ -29,6 +33,9 @@ type FormTabId = 'products' | 'logistics' | 'currency' | 'parties';
 export interface QuoteFormPanelProps {
   quote: Quote;
   result: QuoteCalculationResult;
+  isFetchingRates?: boolean;
+  ratesFeedback?: RatesFeedback | null;
+  onFetchLiveRates?: (rateType: FxRateType) => void;
   onAddProduct: () => void;
   onUpdateProduct: (id: string, patch: Partial<ProductLineItem>) => void;
   onRemoveProduct: (id: string) => void;
@@ -46,6 +53,9 @@ export interface QuoteFormPanelProps {
 export function QuoteFormPanel({
   quote,
   result,
+  isFetchingRates,
+  ratesFeedback,
+  onFetchLiveRates,
   onAddProduct,
   onUpdateProduct,
   onRemoveProduct,
@@ -167,6 +177,9 @@ export function QuoteFormPanel({
               currency={quote.currency}
               profitMode={quote.profitMode}
               profitRatePct={quote.profitRatePct}
+              isFetchingRates={isFetchingRates}
+              ratesFeedback={ratesFeedback}
+              onFetchLiveRates={onFetchLiveRates}
               onCurrencyChange={onCurrencyChange}
               onRateChange={onRateChange}
               onProfitModeChange={onProfitModeChange}
