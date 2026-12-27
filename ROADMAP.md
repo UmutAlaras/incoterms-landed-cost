@@ -51,7 +51,7 @@ Bu doküman, **Incoterms® 2020 & Landed Cost Motoru + İngilizce Proforma Invoi
 - [x] **Packing List (Çeki Listesi)** PDF şablonu (koli/palet kırılımı, net/brüt ağırlık, CBM, HS Code özeti)
 - [x] **Commercial Invoice (Ticari Fatura)** PDF şablonu (Proforma'dan tek tıkla dönüşüm, menşe ve ödeme beyanı alanları)
 - [x] **TCMB / canlı kur API entegrasyonu** (Next.js Route Handler + önbellekleme + manuel override desteği)
-- [ ] **Teklif versiyonlama (`Rev.0`, `Rev.1`, `Rev.2`)** ve versiyonlar arası fiyat/maliyet fark karşılaştırması
+- [x] **Teklif versiyonlama (`Rev.0`, `Rev.1`, `Rev.2`)** ve versiyonlar arası fiyat/maliyet fark karşılaştırması
 - [ ] **Çoklu dil PDF desteği** (`EN`, `DE`, `FR`, `AR` — Arapça için RTL ve Unicode gömülü font desteği)
 
 ### Teknik Gereksinimler

@@ -229,4 +229,45 @@ describe('localStorageQuoteRepository', () => {
     });
     expect(localStorageQuoteRepository.loadLastLiveRates()).toBeNull();
   });
+
+  it('creates versioned revisions (auto Rev.0 baseline + Rev.1 + Rev.2), validates revisionNumber, and honors quota errors', () => {
+    const base: Quote = { ...createDemoQuote(), id: 'quote-root' };
+    const r1 = localStorageQuoteRepository.createRevision(
+      base,
+      'Navlun arttı',
+    );
+    expect(r1.saved).toBe(true);
+    expect(r1.revision).not.toBeNull();
+    expect(r1.revision?.parentQuoteId).toBe('quote-root');
+    expect(r1.revision?.revisionNumber).toBe(1);
+    expect(r1.revision?.changeNote).toBe('Navlun arttı');
+    expect(r1.revision?.terms.proformaNo).toBe('PI-2026-0142-Rev.1');
+    // Baseline Rev.0 also preserved
+    expect(r1.quotes).toHaveLength(2);
+    expect(r1.quotes.some((q) => q.id === 'quote-root')).toBe(true);
+
+    const r2 = localStorageQuoteRepository.createRevision(
+      r1.revision!,
+      'Marj güncellendi',
+    );
+    expect(r2.saved).toBe(true);
+    expect(r2.revision?.parentQuoteId).toBe('quote-root');
+    expect(r2.revision?.revisionNumber).toBe(2);
+    expect(r2.revision?.terms.proformaNo).toBe('PI-2026-0142-Rev.2');
+    expect(r2.quotes).toHaveLength(3);
+
+    // Invalid revisionNumber is filtered out
+    const badRev = { ...base, id: 'bad-rev', revisionNumber: -1 };
+    memory.seed(SAVED_QUOTES_STORAGE_KEY, [base, badRev]);
+    expect(localStorageQuoteRepository.loadAll().map((q) => q.id)).toEqual([
+      'quote-root',
+    ]);
+
+    // Quota error preserves existing quotes
+    memory.setQuotaError(new Error('QuotaExceededError'));
+    const failRev = localStorageQuoteRepository.createRevision(base, 'Fail');
+    expect(failRev.saved).toBe(false);
+    expect(failRev.revision).toBeNull();
+    expect(failRev.quotes.map((q) => q.id)).toEqual(['quote-root']);
+  });
 });

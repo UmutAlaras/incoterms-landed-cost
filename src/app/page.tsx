@@ -37,6 +37,11 @@ import {
   SAVED_QUOTES_STORAGE_KEY,
 } from '@/lib/storage';
 import { generateTradeDocumentPdf } from '@/lib/pdf-generator';
+import {
+  formatRevisionLabel,
+  getQuoteFamilyId,
+  getQuoteRevisions,
+} from '@/lib/quote-diff';
 import { Header } from '@/components/Header';
 import { QuoteFormPanel } from '@/components/QuoteForm/QuoteFormPanel';
 import type { RatesFeedback } from '@/components/QuoteForm/CurrencyProfitTab';
@@ -44,6 +49,7 @@ import { KpiSummaryBar } from '@/components/Results/KpiSummaryBar';
 import { IncotermsMatrix } from '@/components/Results/IncotermsMatrix';
 import { CostWaterfallChart } from '@/components/Results/CostWaterfallChart';
 import { SavedQuotesDrawer } from '@/components/SavedQuotesDrawer';
+import { RevisionHistoryModal } from '@/components/RevisionHistoryModal';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 
 interface ToastState {
@@ -155,6 +161,7 @@ export default function HomePage() {
   const [isDirty, setIsDirty] = useState(false);
   const [selectedIncoterm, setSelectedIncoterm] = useState<Incoterm>('CIF');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isRevisionsOpen, setIsRevisionsOpen] = useState(false);
   const [isFetchingRates, setIsFetchingRates] = useState(false);
   const [ratesFeedback, setRatesFeedback] = useState<RatesFeedback | null>(
     null,
@@ -190,6 +197,11 @@ export default function HomePage() {
     }
     return quote;
   }, [applyDefaultExporter, quote, savedDefaultExporter]);
+
+  const quoteRevisions = useMemo(
+    () => getQuoteRevisions(savedQuotes, getQuoteFamilyId(activeQuote)),
+    [savedQuotes, activeQuote],
+  );
 
   useEffect(() => {
     return () => {
@@ -572,6 +584,38 @@ export default function HomePage() {
     }
   }, [activeQuote.exporter, showToast]);
 
+  const handleCreateRevision = useCallback(
+    (changeNote: string) => {
+      const { revision, saved } = localStorageQuoteRepository.createRevision(
+        activeQuote,
+        changeNote,
+      );
+      notifyStorageChanged();
+      if (saved && revision) {
+        setApplyDefaultExporter(false);
+        setQuote(revision);
+        setIsDirty(false);
+        showToast(
+          `${formatRevisionLabel(revision)} (${revision.terms.proformaNo}) oluşturuldu.`,
+        );
+      } else {
+        showToast(
+          'Tarayıcı depolama alanı dolu olduğu için revizyon kaydedilemedi.',
+          'warning',
+        );
+      }
+    },
+    [activeQuote, showToast],
+  );
+
+  const handleLoadRevision = useCallback(
+    (loaded: Quote) => {
+      setIsRevisionsOpen(false);
+      handleLoadSavedQuote(loaded);
+    },
+    [handleLoadSavedQuote],
+  );
+
   const handleDownloadPdf = useCallback(
     (incoterm: Incoterm, docType: TradeDocumentType = 'proforma') => {
       const label =
@@ -599,6 +643,9 @@ export default function HomePage() {
         onQuoteNameChange={handleQuoteNameChange}
         savedCount={savedQuotes.length}
         isDirty={isDirty}
+        revisionLabel={formatRevisionLabel(activeQuote)}
+        revisionCount={quoteRevisions.length}
+        onOpenRevisions={() => setIsRevisionsOpen(true)}
         onLoadDemo={handleLoadDemo}
         onNewQuote={handleNewQuote}
         onSaveQuote={handleSaveQuote}
@@ -687,6 +734,16 @@ export default function HomePage() {
         onLoad={handleLoadSavedQuote}
         onDuplicate={handleDuplicateSavedQuote}
         onDelete={handleDeleteSavedQuote}
+      />
+
+      {/* Revision History & Diff Modal */}
+      <RevisionHistoryModal
+        isOpen={isRevisionsOpen}
+        onClose={() => setIsRevisionsOpen(false)}
+        activeQuote={activeQuote}
+        revisions={quoteRevisions}
+        onCreateRevision={handleCreateRevision}
+        onLoadRevision={handleLoadRevision}
       />
 
       {/* Unsaved Changes Confirmation Dialog */}
