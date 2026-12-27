@@ -131,6 +131,9 @@ export interface Quote {
   name: string;
   createdAt: string;
   updatedAt: string;
+  parentQuoteId?: string;
+  revisionNumber?: number;
+  changeNote?: string;
   products: ProductLineItem[];
   logistics: LogisticsCosts;
   currency: CurrencySettings;

@@ -71,6 +71,14 @@ export interface QuoteRepository {
     duplicated: Quote | null;
     saved: boolean;
   };
+  createRevision(
+    quote: Quote,
+    changeNote?: string,
+  ): {
+    quotes: Quote[];
+    revision: Quote | null;
+    saved: boolean;
+  };
   remove(id: string): Quote[];
   removeWithStatus(id: string): { quotes: Quote[]; saved: boolean };
   loadExporterProfile(): ExporterProfile | null;
@@ -348,6 +356,13 @@ function isValidQuoteEntry(value: unknown): value is Quote {
     typeof value.name === 'string' &&
     typeof value.createdAt === 'string' &&
     typeof value.updatedAt === 'string' &&
+    (value.parentQuoteId === undefined ||
+      typeof value.parentQuoteId === 'string') &&
+    (value.revisionNumber === undefined ||
+      (isFiniteNumber(value.revisionNumber) &&
+        Number.isInteger(value.revisionNumber) &&
+        value.revisionNumber >= 0)) &&
+    (value.changeNote === undefined || typeof value.changeNote === 'string') &&
     Array.isArray(value.products) &&
     value.products.every(isValidProductLineItem) &&
     isValidLogistics(value.logistics) &&
@@ -424,6 +439,73 @@ export function duplicateQuoteInStorage(id: string): {
   };
 }
 
+function buildRevisionProformaNo(
+  existing: string,
+  revisionNumber: number,
+): string {
+  const base = existing.trim().replace(/-Rev\.\d+$/i, '');
+  return base ? `${base}-Rev.${revisionNumber}` : `Rev.${revisionNumber}`;
+}
+
+export function createQuoteRevisionInStorage(
+  quote: Quote,
+  changeNote?: string,
+): {
+  quotes: Quote[];
+  revision: Quote | null;
+  saved: boolean;
+} {
+  const current = loadSavedQuotes();
+  const rootId = quote.parentQuoteId || quote.id;
+  const family = current.filter(
+    (q) => q.id === rootId || q.parentQuoteId === rootId,
+  );
+  const nextRev =
+    Math.max(
+      quote.revisionNumber ?? 0,
+      ...family.map((q) => q.revisionNumber ?? 0),
+    ) + 1;
+
+  const nowIso = new Date().toISOString();
+  const cloned = cloneQuote(quote);
+  const trimmedNote = changeNote?.trim();
+
+  const revision: Quote = {
+    ...cloned,
+    id: generateQuoteId(),
+    parentQuoteId: rootId,
+    revisionNumber: nextRev,
+    ...(trimmedNote ? { changeNote: trimmedNote } : { changeNote: undefined }),
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    terms: {
+      ...cloned.terms,
+      proformaNo: buildRevisionProformaNo(cloned.terms.proformaNo, nextRev),
+    },
+  };
+
+  let next: Quote[];
+  if (family.length === 0) {
+    const baseline: Quote = {
+      ...cloneQuote(quote),
+      id: rootId,
+      revisionNumber: quote.revisionNumber ?? 0,
+      createdAt: quote.createdAt || nowIso,
+      updatedAt: quote.updatedAt || nowIso,
+    };
+    next = [revision, baseline, ...current];
+  } else {
+    next = [revision, ...current];
+  }
+
+  const saved = writeJson(SAVED_QUOTES_STORAGE_KEY, next);
+  return {
+    quotes: saved ? next : current,
+    revision: saved ? revision : null,
+    saved,
+  };
+}
+
 export function deleteQuoteWithStatus(id: string): {
   quotes: Quote[];
   saved: boolean;
@@ -467,6 +549,7 @@ export const localStorageQuoteRepository: QuoteRepository = {
   save: saveQuoteToStorage,
   saveWithStatus: saveQuoteWithStatus,
   duplicate: duplicateQuoteInStorage,
+  createRevision: createQuoteRevisionInStorage,
   remove: deleteQuoteFromStorage,
   removeWithStatus: deleteQuoteWithStatus,
   loadExporterProfile,
