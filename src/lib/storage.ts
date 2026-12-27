@@ -277,6 +277,16 @@ function isValidLiveFxRatesSnapshot(
   );
 }
 
+const ALLOWED_LOGO_DATA_URL_REGEX =
+  /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/i;
+
+function isValidLogoDataUrl(value: unknown): boolean {
+  if (value === undefined || value === '') {
+    return true;
+  }
+  return typeof value === 'string' && ALLOWED_LOGO_DATA_URL_REGEX.test(value.trim());
+}
+
 function isValidExporterProfile(value: unknown): value is ExporterProfile {
   if (!isRecord(value)) {
     return false;
@@ -297,7 +307,7 @@ function isValidExporterProfile(value: unknown): value is ExporterProfile {
   ];
   return (
     requiredStringKeys.every((key) => typeof value[key] === 'string') &&
-    (value.logoDataUrl === undefined || typeof value.logoDataUrl === 'string')
+    isValidLogoDataUrl(value.logoDataUrl)
   );
 }
 
@@ -429,6 +439,9 @@ export function duplicateQuoteInStorage(id: string): {
       proformaNo: buildCopyProformaNo(cloned.terms.proformaNo),
     },
   };
+  delete duplicated.parentQuoteId;
+  delete duplicated.revisionNumber;
+  delete duplicated.changeNote;
 
   const next = [duplicated, ...current];
   const saved = writeJson(SAVED_QUOTES_STORAGE_KEY, next);

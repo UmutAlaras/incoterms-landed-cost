@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         'Cache-Control':
-          forceRefresh || data.stale
+          forceRefresh || data.stale || data.source === 'frankfurter'
             ? 'no-store'
             : 'public, s-maxage=3600, stale-while-revalidate=21600',
       },

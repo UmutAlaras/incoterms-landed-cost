@@ -9,9 +9,12 @@ export const TCMB_TODAY_XML_URL = 'https://www.tcmb.gov.tr/kurlar/today.xml';
 export const FRANKFURTER_LATEST_URL =
   'https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,GBP,TRY';
 export const FX_CACHE_FRESH_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+export const FX_FALLBACK_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 export const FX_CACHE_STALE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 const FETCH_TIMEOUT_MS = 6000;
+const FRANKFURTER_FALLBACK_WARNING =
+  'TCMB erişilemediği için ECB (Frankfurter) referans kurları kullanıldı.';
 
 export interface LiveFxRatesResponse extends LiveFxRatesSnapshot {
   cached: boolean;
@@ -29,6 +32,7 @@ export class FxRatesUnavailableError extends Error {
 interface CacheEntry {
   data: LiveFxRatesSnapshot;
   cachedAt: number;
+  warning?: string;
 }
 
 const fxRatesCache = new Map<FxRateType, CacheEntry>();
@@ -202,12 +206,17 @@ export async function fetchLiveFxRates(options?: {
 
   const currentMs = now();
   const cached = fxRatesCache.get(rateType);
+  const freshTtl =
+    cached?.data.source === 'frankfurter'
+      ? FX_FALLBACK_CACHE_TTL_MS
+      : FX_CACHE_FRESH_TTL_MS;
 
-  if (!forceRefresh && cached && currentMs - cached.cachedAt < FX_CACHE_FRESH_TTL_MS) {
+  if (!forceRefresh && cached && currentMs - cached.cachedAt < freshTtl) {
     return {
       ...cached.data,
       cached: true,
       stale: false,
+      ...(cached.warning ? { warning: cached.warning } : {}),
     };
   }
 
@@ -263,12 +272,16 @@ export async function fetchLiveFxRates(options?: {
       effectiveDate: parsed.effectiveDate,
       fetchedAt,
     };
-    fxRatesCache.set(rateType, { data: snapshot, cachedAt: currentMs });
+    fxRatesCache.set(rateType, {
+      data: snapshot,
+      cachedAt: currentMs,
+      warning: FRANKFURTER_FALLBACK_WARNING,
+    });
     return {
       ...snapshot,
       cached: false,
       stale: false,
-      warning: 'TCMB erişilemediği için ECB (Frankfurter) referans kurları kullanıldı.',
+      warning: FRANKFURTER_FALLBACK_WARNING,
     };
   } catch {
     // Proceed to stale cache fallback
