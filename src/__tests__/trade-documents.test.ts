@@ -221,4 +221,16 @@ describe('Commercial Invoice & Packing List PDFs', () => {
     expect(ci.allText).toContain('No product line items specified');
     expect(ci.allText).toContain('Origin Declaration:');
   });
+
+  it('defaults undefined packageType to Carton instead of Pkg on Packing List', () => {
+    const withMissingType = structuredClone(demo);
+    withMissingType.products[0].packageCount = 10;
+    delete withMissingType.products[0].packageType;
+
+    const pl = extractText(
+      buildPackingListPdfDoc(withMissingType, result, 'CIF'),
+    );
+    expect(pl.allText).toContain('10 Carton');
+    expect(pl.allText).not.toContain('10 Pkg');
+  });
 });

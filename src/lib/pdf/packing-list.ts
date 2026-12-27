@@ -22,6 +22,7 @@ import {
   FOOTER_BLOCK_MIN_HEIGHT,
   MARGIN_LEFT,
   MARGIN_RIGHT,
+  applyColumnAlignmentToHeadAndFoot,
   cleanCtxField,
   createA4PdfDoc,
   createRenderContext,
@@ -35,6 +36,7 @@ import {
   drawSignatureBox,
   ensureSpace,
   formatPdfText,
+  formatTableCellText,
   getLastTableFinalY,
   safeFilenamePart,
   safeNumber,
@@ -108,11 +110,10 @@ export function buildPackingListPdfDoc(
               : 0;
           totalPackages += pkgCount;
 
+          const resolvedPkgType = product.packageType ?? 'carton';
           const pkgLabel =
             pkgCount > 0
-              ? `${pkgCount} ${
-                  product.packageType ? t.packages[product.packageType] ?? 'Pkg' : 'Pkg'
-                }`
+              ? `${pkgCount} ${t.packages[resolvedPkgType] ?? t.packages.carton}`
               : '-';
 
           const marks = cleanCtxField(ctx, product.shippingMarks, '');
@@ -140,15 +141,35 @@ export function buildPackingListPdfDoc(
 
           return [
             String(idx + 1),
-            formatPdfText(doc, ctx, desc),
-            formatPdfText(doc, ctx, cleanCtxField(ctx, product.hsCode, '-')),
-            formatPdfText(
+            formatTableCellText(doc, ctx, desc, 48, 3.6, 7.1, 'normal'),
+            formatTableCellText(
+              doc,
+              ctx,
+              cleanCtxField(ctx, product.hsCode, '-'),
+              24,
+              3.6,
+              7.1,
+              'normal',
+            ),
+            formatTableCellText(
               doc,
               ctx,
               `${formatNumber(qty, Number.isInteger(qty) ? 0 : 2)} ${unitLabel}`,
+              18,
+              3.6,
+              7.1,
+              'normal',
             ),
-            formatPdfText(doc, ctx, pkgLabel),
-            formatPdfText(doc, ctx, cleanCtxField(ctx, product.packageDimensionsCm, '-')),
+            formatTableCellText(doc, ctx, pkgLabel, 22, 3.6, 7.1, 'normal'),
+            formatTableCellText(
+              doc,
+              ctx,
+              cleanCtxField(ctx, product.packageDimensionsCm, '-'),
+              18,
+              3.6,
+              7.1,
+              'normal',
+            ),
             formatNumber(netKg, 2),
             formatNumber(grossKg, 2),
             formatNumber(cbm, 3),
@@ -157,7 +178,7 @@ export function buildPackingListPdfDoc(
       : [
           [
             '-',
-            formatPdfText(doc, ctx, t.noLineItems),
+            formatTableCellText(doc, ctx, t.noLineItems, 48, 3.6, 7.1, 'normal'),
             '-',
             '0',
             '-',
@@ -173,6 +194,7 @@ export function buildPackingListPdfDoc(
   const totalGrossKg = safeNumber(result.totals.totalGrossWeightKg);
   const totalCbm = safeNumber(result.totals.totalCbm);
 
+  const plHeaderWidths = [10, 48, 24, 18, 22, 18, 14, 14, 14];
   const ltrHeaders = [
     t.plItem,
     t.plDescriptionMarks,
@@ -183,7 +205,7 @@ export function buildPackingListPdfDoc(
     t.plNetKg,
     t.plGrossKg,
     t.plCbm,
-  ].map((h) => formatPdfText(doc, ctx, h));
+  ].map((h, i) => formatTableCellText(doc, ctx, h, plHeaderWidths[i], 3.6, 7, 'bold'));
 
   const headRow = ctx.isRtl ? [...ltrHeaders].reverse() : ltrHeaders;
   const bodyRows: RowInput[] = ctx.isRtl
@@ -281,12 +303,14 @@ export function buildPackingListPdfDoc(
       lineWidth: 0.25,
     },
     columnStyles: colStyles,
+    didParseCell: applyColumnAlignmentToHeadAndFoot(colStyles),
   });
 
   cursorY = getLastTableFinalY(doc, cursorY) + 5;
 
   if (hsMap.size > 0) {
     const hsEntries = Array.from(hsMap.values());
+    const hsHeaderWidths = [62, 18, 22, 26, 28, 26];
     const ltrHsHeaders = [
       t.hsSummaryTitle,
       t.hsSkus,
@@ -294,15 +318,36 @@ export function buildPackingListPdfDoc(
       t.hsNetWeight,
       t.hsGrossWeight,
       t.hsVolume,
-    ].map((h) => formatPdfText(doc, ctx, h));
+    ].map((h, i) => formatTableCellText(doc, ctx, h, hsHeaderWidths[i], 4.4, 7.2, 'bold'));
     const ltrHsRows = hsEntries.map((entry) => [
-      formatPdfText(doc, ctx, entry.hsCode),
+      formatTableCellText(doc, ctx, entry.hsCode, 62, 4.4, 7.2, 'normal'),
       String(entry.skuCount),
       entry.packages > 0 ? String(entry.packages) : '-',
       `${formatNumber(entry.netWeightKg, 2)} kg`,
       `${formatNumber(entry.grossWeightKg, 2)} kg`,
       `${formatNumber(entry.totalCbm, 3)} CBM`,
     ]);
+
+    const hsColumnStyles: Record<
+      number,
+      { cellWidth: number; halign: 'left' | 'center' | 'right' }
+    > = ctx.isRtl
+      ? {
+          0: { cellWidth: 26, halign: 'left' },
+          1: { cellWidth: 28, halign: 'left' },
+          2: { cellWidth: 26, halign: 'left' },
+          3: { cellWidth: 22, halign: 'center' },
+          4: { cellWidth: 18, halign: 'center' },
+          5: { cellWidth: 62, halign: 'right' },
+        }
+      : {
+          0: { cellWidth: 62, halign: 'left' },
+          1: { cellWidth: 18, halign: 'center' },
+          2: { cellWidth: 22, halign: 'center' },
+          3: { cellWidth: 26, halign: 'right' },
+          4: { cellWidth: 28, halign: 'right' },
+          5: { cellWidth: 26, halign: 'right' },
+        };
 
     autoTable(doc, {
       startY: ensureSpace(doc, cursorY, 20 + ltrHsRows.length * 6),
@@ -335,23 +380,8 @@ export function buildPackingListPdfDoc(
       alternateRowStyles: {
         fillColor: COLOR_SURFACE,
       },
-      columnStyles: ctx.isRtl
-        ? {
-            0: { cellWidth: 26, halign: 'left' },
-            1: { cellWidth: 28, halign: 'left' },
-            2: { cellWidth: 26, halign: 'left' },
-            3: { cellWidth: 22, halign: 'center' },
-            4: { cellWidth: 18, halign: 'center' },
-            5: { cellWidth: 62, halign: 'right' },
-          }
-        : {
-            0: { cellWidth: 62, halign: 'left' },
-            1: { cellWidth: 18, halign: 'center' },
-            2: { cellWidth: 22, halign: 'center' },
-            3: { cellWidth: 26, halign: 'right' },
-            4: { cellWidth: 28, halign: 'right' },
-            5: { cellWidth: 26, halign: 'right' },
-          },
+      columnStyles: hsColumnStyles,
+      didParseCell: applyColumnAlignmentToHeadAndFoot(hsColumnStyles),
     });
 
     cursorY = getLastTableFinalY(doc, cursorY) + 5;

@@ -14,6 +14,11 @@ import {
   type PdfRenderOptions,
 } from '@/lib/pdf-generator';
 import {
+  applyColumnAlignmentToHeadAndFoot,
+  createRenderContext,
+  formatTableCellText,
+} from '@/lib/pdf/shared';
+import {
   UNICODE_PDF_FONT_FAMILY,
   type UnicodePdfFontData,
 } from '@/lib/pdf/fonts';
@@ -194,4 +199,56 @@ describe('multi-language PDF matrix (3 docs x 4 langs)', () => {
       });
     }
   }
+});
+
+describe('PDF autoTable RTL wrapping & alignment helpers', () => {
+  const fontData = loadTestFontData();
+
+  it('wraps long Arabic cell text before bidi reordering so line 1 keeps the first words', () => {
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const ctx = createRenderContext(doc, { lang: 'ar', fontData });
+
+    const firstWord = 'الشركة';
+    const lastWord = 'الألمانية';
+    const raw = `${firstWord} التجارية الدولية لتوريد المعدات الصناعية الدقيقة إلى الموانئ ${lastWord}`;
+    const wrapped = formatTableCellText(doc, ctx, raw, 30, 4.4, 7.4, 'normal');
+    const lines = wrapped.split('\n');
+
+    expect(lines.length).toBeGreaterThanOrEqual(2);
+    expect(lines[0]).toContain(shapeAndReorderArabicLine(doc, firstWord));
+    expect(lines[lines.length - 1]).toContain(
+      shapeAndReorderArabicLine(doc, lastWord),
+    );
+  });
+
+  it('mirrors columnStyles halign onto head and unspanned foot cells without touching colSpan > 1', () => {
+    const hook = applyColumnAlignmentToHeadAndFoot({
+      0: { halign: 'left' },
+      1: { halign: 'right' },
+    });
+
+    const headRight = {
+      section: 'head',
+      column: { index: 1 },
+      cell: { colSpan: 1, styles: { halign: 'left' } },
+    };
+    const footRight = {
+      section: 'foot',
+      column: { index: 1 },
+      cell: { colSpan: 1, styles: { halign: 'left' } },
+    };
+    const footSpanned = {
+      section: 'foot',
+      column: { index: 0 },
+      cell: { colSpan: 2, styles: { halign: 'center' } },
+    };
+
+    hook(headRight as Parameters<typeof hook>[0]);
+    hook(footRight as Parameters<typeof hook>[0]);
+    hook(footSpanned as Parameters<typeof hook>[0]);
+
+    expect(headRight.cell.styles.halign).toBe('right');
+    expect(footRight.cell.styles.halign).toBe('right');
+    expect(footSpanned.cell.styles.halign).toBe('center');
+  });
 });
