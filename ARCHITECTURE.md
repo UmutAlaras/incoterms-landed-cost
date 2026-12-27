@@ -22,6 +22,7 @@ incoterms-landed-cost/
 │   ├── components/                # UI bileşen katmanı
 │   │   ├── Header.tsx             # Üst araç çubuğu ve aksiyonlar
 │   │   ├── ConfirmDialog.tsx      # Kaydedilmemiş değişiklik onay penceresi
+│   │   ├── RevisionHistoryModal.tsx # Revizyon geçmişi ve sürüm fark karşılaştırma penceresi
 │   │   ├── SavedQuotesDrawer.tsx  # Kayıtlı teklif geçmişi çekmecesi
 │   │   ├── QuoteForm/             # Teklif giriş sekmeleri ve sayısal girdi bileşenleri
 │   │   │   ├── QuoteFormPanel.tsx
@@ -37,6 +38,7 @@ incoterms-landed-cost/
 │   │       └── CostWaterfallChart.tsx
 │   ├── lib/                       # Çekirdek iş mantığı (UI'dan bağımsız)
 │   │   ├── trade-calculator.ts    # Incoterms® 2020 hesaplama motoru
+│   │   ├── quote-diff.ts          # Teklif revizyon gruplama ve fark hesaplama motoru
 │   │   ├── fx-rates.ts            # TCMB XML / Frankfurter JSON ayrıştırıcı & önbellek
 │   │   ├── pdf-generator.ts       # Belge üretim cephesi (Proforma / CI / Packing List)
 │   │   ├── pdf/                   # Modüler PDF şablon katmanı
@@ -51,6 +53,7 @@ incoterms-landed-cost/
 │   │   └── trade.ts               # Tüm domain tipleri ve sözleşmeler
 │   └── __tests__/
 │       ├── trade-calculator.test.ts  # Vitest hesaplama motoru birim testleri
+│       ├── quote-diff.test.ts        # Vitest revizyon fark analiz testleri
 │       ├── pdf-generator.test.ts     # Vitest Proforma PDF çıktı & mutabakat testleri
 │       ├── trade-documents.test.ts   # Vitest Commercial Invoice & Packing List testleri
 │       ├── storage.test.ts           # Vitest localStorage doğrulama & kota testleri
